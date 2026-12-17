@@ -1,0 +1,25 @@
+{
+  "name": "jinwookie-golf-api",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "npm run build && node --test dist/src/catalog.test.js",
+    "build": "prisma generate && tsc",
+    "start": "node --env-file-if-exists=.env dist/src/local.js",
+    "migrate": "prisma migrate deploy",
+    "seed": "npm run build && node --env-file-if-exists=.env dist/prisma/seed.js",
+    "db:populate": "npm run migrate && npm run seed"
+  },
+  "type": "module",
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@prisma/client": "^6.19.2",
+    "@types/node": "^24.19.5",
+    "hono": "^5.0.3",
+    "prisma": "^6.19.2",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "private": true
+}
