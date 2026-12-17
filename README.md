@@ -1,5 +1,7 @@
 # Jinwookie Golf API
 
+[API endpoint reference](docs/endpoints.md) · Public courses and private scoring
+
 Public, read-only course catalog for jinwookie-golf-web. Uses Node 24, TypeScript, Hono and Prisma. The Vercel Hono entry point is src/index.ts.
 
 ## Run locally

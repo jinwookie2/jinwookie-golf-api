@@ -65,3 +65,12 @@ test('Rockleigh uses Red and White nines and tee-specific pars', async () => {
     assert.equal(filtered.holes[16].par,i === 0 ? 4 : 5)
   }
 })
+
+test('API explorer includes the nine routes and prevents external connections', async () => {
+  const res = await app.request('/docs')
+  assert.equal(res.status, 200)
+  assert.match(res.headers.get('content-security-policy')!, /connect-src 'self'/)
+  const html = await res.text()
+  assert.equal(html.match(/\['(GET|POST|PUT)',/g)?.length, 9)
+  assert.ok(html.includes('/rounds/{roundId}/holes/{number}'))
+})
