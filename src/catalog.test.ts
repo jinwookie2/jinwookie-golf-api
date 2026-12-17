@@ -27,3 +27,21 @@ test('excludes nine-hole layouts', async () => {
 test('public catalog is read only', async () => {
   assert.equal((await app.request('/api/courses', { method: 'POST' })).status, 404)
 })
+
+test('Overpeck matches printed totals and stroke indexes', async () => {
+  const path = '/api/courses/overpeck/scorecard'
+  const { holes, tees } = await (await app.request(path)).json()
+  assert.equal(holes.length, 18)
+  assert.equal(holes.reduce((sum: number, h: { par: number }) => sum + h.par, 0), 72)
+  assert.equal(new Set(holes.map((h: {strokeIndex:number}) => h.strokeIndex)).size, 18)
+  assert.equal(tees.length, 4)
+  for (const [i, t] of tees.entries()) {
+    assert.equal(t.yards.length, 18)
+    assert.equal(t.total, [6584,6195,5856,5193][i])
+    assert.equal(t.yards.slice(0,9).reduce((a:number,b:number) => a+b), [3230,3043,2870,2603][i])
+  }
+  assert.equal(tees[2].rating, null)
+  assert.equal(tees[2].slope, null)
+  assert.deepEqual((await (await app.request(path+'?tee=white')).json()).tees, [tees[1]])
+  assert.equal((await app.request(path+'?tee=blue')).status, 404)
+})

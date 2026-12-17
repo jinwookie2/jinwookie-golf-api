@@ -17,4 +17,28 @@ app.get('/api/courses/:id', async c => {
   const row = db ? await db.course.findFirst({ where: { ...scope, id } }) : courses.find(x => x.id === id)
   return row ? c.json(row) : c.json({ error: 'Course not found' }, 404)
 })
+
+import { layout, tees } from './card.js'
+
+app.get('/api/courses/:id/:resource', async c => {
+  const { id, resource } = c.req.param()
+  if (!['tees', 'scorecard'].includes(resource)) return c.notFound()
+  const data = db ? await db.course.findFirst({
+    where: { ...scope, id },
+    include: {
+      layout: { orderBy: { number: 'asc' } },
+      tees: { include: { distances: { orderBy: { number: 'asc' } } } },
+    },
+  }) : id === 'overpeck' ? { layout, tees } : null
+  if (!data?.tees.length) return c.json({ error: 'Scorecard unavailable' }, 404)
+  const color = c.req.query('tee')?.toLowerCase()
+  const options = data.tees.map(({color, rating, slope, distances}) => ({
+    color, rating, slope, yards: distances.map(d => d.yards),
+    total: distances.reduce((sum, d) => sum + d.yards, 0),
+  })).sort((a, b) => b.total - a.total)
+  if (resource === 'tees') return c.json(options.map(({yards, ...tee}) => tee))
+  const selected = options.filter(t => color === undefined || t.color === color)
+  if (!selected.length) return c.json({ error: 'Unknown tee' }, 404)
+  return c.json({ id, holes: data.layout, tees: selected })
+})
 export default app
