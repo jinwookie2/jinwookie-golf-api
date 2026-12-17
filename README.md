@@ -17,7 +17,7 @@ Without DATABASE_URL the API serves the five provisional records in src/catalog.
 3. Restart the server and check the course list.
 4. Import this repository as a separate Vercel Hono project, use npm run build and set DATABASE_URL to the pooled connection string for the migrated branch. Use separate branches for preview and production.
 
-The catalog allows public cross-origin reads. Add Clerk session verification and per-user authorization before introducing any personal data.
+The catalog allows public cross-origin reads. Round endpoints require a verified Clerk session.
 
 ## Reproduce the county import
 
@@ -33,3 +33,20 @@ In Actions, select Database Migration → Run workflow on main. Wait for success
 
 Rockleigh Red/White uses local stroke indexes 1–9 on each nine. The county card prints 4/5 on hole 17. We interpret that as 4 for Black and 5 for White, Gold and Red based on tee order and the lower par row. Use each tee's pars array for multi-tee scorecards. Hole par defaults to the longest tee unless ?tee= is supplied.
 Rockleigh strokeIndex is calculated using twice the printed nineStrokeIndex minus one on Red and twice the printed value on White. These are unofficial. The scorecard endpoint reports strokeIndexSource.
+
+## Private rounds
+
+Send Authorization: Bearer <Clerk session JWT> on all /api/rounds requests. The API verifies the Clerk signature, issuer, expiry, session and authorized party. Ownership comes from sub. The defaults use the current web deployment and its public Clerk development issuer. Before public rollout, switch both apps to a production Clerk instance and set CLERK_ISSUER and GOLF_WEB_ORIGIN on the API. Use exact origins without trailing slashes.
+
+1. POST /api/rounds with {"courseId":"overpeck","color":"white","playedOn":"2026-06-01"}. Keep the returned id.
+2. PUT /api/rounds/{id}/holes/1 with a full replacement for that hole.
+3. GET /api/rounds/{id} for ordered scores and summary. GET /api/rounds lists the latest 50 by creation time. Pass ?before=<returned before> for older rounds.
+
+Example hole
+```json
+{"strokes":6,"putts":2,"drive":"right","gir":false,"chips":1,"greensideBunkerShots":0,"penalties":1}
+```
+
+Strokes include penalty strokes. The other counts are separate, non-overlapping components. All stats except strokes are optional. Omitting a stat on PUT clears it. Enter zero to record none. Drive accepts hit, left, right, short, long or miss on par 4 and longer holes. Omit it on par 3s. Record GIR explicitly. Only reported outcomes count toward each percentage. Totals include tracked holes only and report their count. Save in any order and resume partial rounds. Par uses the selected tee at first save.
+
+For the signed session integration test set TEST_DATABASE_URL to a migrated, seeded disposable PostgreSQL database on 127.0.0.1 and run npm test. The test creates and cleans up its own round.

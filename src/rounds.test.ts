@@ -1,0 +1,95 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { PrismaClient } from '@prisma/client'
+
+test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t) => {
+  const { publicKey, privateKey } = await generateKeyPair('RS256')
+  const key = await exportJWK(publicKey)
+  const server = createServer((_, res) =>
+    res.end(JSON.stringify({ keys: [{ ...key, kid: 'local' }] })),
+  )
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    server.close()
+  })
+  const addr = server.address()
+  assert.ok(addr && typeof addr !== 'string')
+  const issuer = (process.env.CLERK_ISSUER = 'http://127.0.0.1:' + addr.port)
+  const origin = (process.env.GOLF_WEB_ORIGIN = 'https://test.example')
+  assert.equal(new URL(process.env.TEST_DATABASE_URL!).hostname, '127.0.0.1')
+  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL
+  const { default: app } = await import('./index.js')
+  const db = new PrismaClient()
+  const sign = (sub: string, azp = origin) =>
+    new SignJWT({ azp, sid: 'sess_test' })
+      .setSubject(sub)
+      .setIssuer(issuer)
+      .setProtectedHeader({ alg: 'RS256', kid: 'local' })
+      .setIssuedAt()
+      .setExpirationTime('1m')
+      .sign(privateKey)
+  const owner = 'user_' + crypto.randomUUID()
+  const token = await sign(owner)
+  const other = await sign('user_other')
+  const request = (path: string, method = 'GET', data?: unknown, auth = token) =>
+    app.request('/api/rounds' + path, {
+      method,
+      headers: {
+        Authorization: 'Bearer ' + auth,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(data),
+    })
+  assert.equal((await request('', 'GET', undefined, 'bad')).status, 401)
+  assert.equal(
+    (await request('', 'GET', undefined, await sign(owner, 'https://wrong.example'))).status,
+    401,
+  )
+  const created = await request('', 'POST', {
+    courseId: 'rockleigh-red-white',
+    color: 'white',
+    playedOn: '2026-06-01',
+  })
+  assert.equal(created.status, 201)
+  const { id } = await created.json()
+  t.after(async () => {
+    await db.round.deleteMany({ where: { id, owner } })
+    await db.$disconnect()
+  })
+  const path = '/' + id + '/holes/17'
+  const data = {
+    strokes: 6,
+    drive: 'left',
+    putts: 2,
+    penalties: 1,
+    chips: 1,
+    greensideBunkerShots: 1,
+    gir: false,
+  }
+  assert.equal((await request(path, 'PUT', data, other)).status, 404)
+  assert.equal((await request('/' + id, 'GET', undefined, other)).status, 404)
+  assert.equal((await request(path, 'PUT', { ...data, strokes: 4 })).status, 400)
+  assert.equal((await request(path, 'PUT', data)).status, 200)
+  const edited = await (await request(path, 'PUT', { ...data, drive: 'hit' })).json()
+  assert.equal(edited.summary.par, 5)
+  assert.equal(edited.summary.strokes, 6)
+  assert.equal(edited.summary.drivingAccuracy.percent, 100)
+  assert.equal(edited.summary.greensideBunkerShots.total, 1)
+  const par3 = '/' + id + '/holes/4'
+  assert.equal((await request(par3, 'PUT', data)).status, 400)
+  assert.equal((await request(par3, 'PUT', { strokes: 3, gir: true })).status, 200)
+  const read = await request('/' + id)
+  assert.match(read.headers.get('Cache-Control')!, /no-store/)
+  const { scores, summary } = await read.json()
+  assert.equal(scores.length, 2)
+  assert.equal(summary.toPar, 1)
+  assert.equal(summary.gir.percent, 50)
+  assert.deepEqual(summary.putts, { holes: 1, total: 2 })
+  assert.equal(summary.drivingAccuracy.attempts, 1)
+  assert.equal((await (await request('')).json()).rounds[0].id, id)
+})

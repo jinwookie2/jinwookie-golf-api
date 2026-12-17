@@ -2,7 +2,7 @@
   "name": "jinwookie-golf-api",
   "version": "1.0.0",
   "scripts": {
-    "test": "npm run build && node --test dist/src/catalog.test.js",
+    "test": "npm run build && node --test dist/src/*.test.js",
     "build": "prisma generate && tsc",
     "start": "node --env-file-if-exists=.env dist/src/local.js",
     "migrate": "prisma migrate deploy",
@@ -15,8 +15,10 @@
     "@prisma/client": "^6.19.2",
     "@types/node": "^24.19.5",
     "hono": "^5.0.3",
+    "jose": "^6.3.1",
     "prisma": "^6.19.2",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": "24.x"

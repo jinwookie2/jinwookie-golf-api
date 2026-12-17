@@ -35,6 +35,7 @@ model Hole {
 }
 
 model Tee {
+  rounds    Round[]
   courseId  String
   color     String
   rating    Float?
@@ -55,4 +56,33 @@ model TeeHole {
   tee         Tee    @relation(fields: [courseId, color], references: [courseId, color])
 
   @@id([courseId, color, number])
+}
+
+model Round {
+  id        String   @id @default(uuid(7))
+  owner     String
+  playedOn  DateTime @db.Date
+  createdAt DateTime @default(now())
+  courseId  String
+  color     String
+  tee       Tee      @relation(fields: [courseId, color], references: [courseId, color])
+  scores    Score[]
+
+  @@index([owner, playedOn])
+}
+
+model Score {
+  roundId              String
+  number               Int
+  par                  Int
+  strokes              Int
+  putts                Int?
+  drive                String?
+  gir                  Boolean?
+  chips                Int?
+  greensideBunkerShots Int?
+  penalties            Int?
+  round                Round    @relation(fields: [roundId], references: [id], onDelete: Cascade)
+
+  @@id([roundId, number])
 }

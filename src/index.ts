@@ -1,3 +1,4 @@
+import { rounds } from './rounds.js'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { PrismaClient } from '@prisma/client'
@@ -5,6 +6,7 @@ import { courses, scope } from './catalog.js'
 
 const db = process.env.DATABASE_URL ? new PrismaClient() : null
 const app = new Hono()
+app.route('/api/rounds', rounds(db))
 app.use('/api/courses', cors({ allowMethods: ['GET'] }))
 app.use('/api/courses/*', cors({ allowMethods: ['GET'] }))
 app.get('/api/health', c => c.json({ status: 'ok', source: db ? 'postgres' : 'sample' }))
