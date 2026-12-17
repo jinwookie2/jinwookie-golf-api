@@ -22,3 +22,9 @@ The catalog allows public cross-origin reads. Add Clerk session verification and
 Run npm run db:populate after npm ci with DATABASE_URL set in .env. This runs the versioned SQL migrations in prisma/migrations and then prisma/seed.ts using prisma/data/nj/bergen/overpeck.json. The script updates Overpeck by stable ID and leaves other courses alone. Use Git history to track data corrections. Never commit .env.
 
 The contact details come from Bergen County Golf's published structured data. Hole-by-hole yardages, pars and ratings are pending a current scorecard.
+
+## Manual database workflows
+
+In GitHub Settings → Secrets and variables → Actions, add a repository secret named DIRECT_URL. Use the raw connection string from Neon project jinwookie, branch main, database golf with pooling disabled. Keep the SSL parameters. The workflows supply it to Prisma as DATABASE_URL only during database operations. Configure the pooled DATABASE_URL separately in Vercel.
+
+In Actions, select Database Migration → Run workflow on main. Wait for success, then run Database Seed on main. The migration applies pending SQL only. The seed upserts Overpeck course details. Rerun Seed after data changes. Both jobs share a concurrency group and run only on manual dispatch. Pushes do not trigger database changes.
