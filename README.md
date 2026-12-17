@@ -52,3 +52,7 @@ Example hole
 Strokes include penalty strokes. The other counts are separate, non-overlapping components. All stats except strokes are optional. Omitting a stat on PUT clears it. Enter zero to record none. Drive accepts hit, left, right, short, long or miss on par 4 and longer holes. Omit it on par 3s. Record GIR explicitly. Only reported outcomes count toward each percentage. Totals include tracked holes only and report their count. Save in any order and resume partial rounds. Par uses the selected tee at first save.
 
 For the signed session integration test set TEST_DATABASE_URL to a migrated, seeded disposable PostgreSQL database on 127.0.0.1 and run npm test. The test creates and cleans up its own round.
+
+### Explorer sign-in
+
+Select a private route at /docs and sign in with Clerk. Set GOLF_DOCS_ORIGIN to the exact API origin for custom domains or local development (e.g. http://localhost:3001). GOLF_WEB_ORIGIN remains the web frontend origin. Vercel previews also accept their own deployment and branch URLs. Keep CLERK_PUBLISHABLE_KEY and CLERK_ISSUER paired when switching Clerk instances. Only the publishable key belongs in the browser.

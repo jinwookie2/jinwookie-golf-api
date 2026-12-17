@@ -35,6 +35,7 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
   const owner = 'user_' + crypto.randomUUID()
   const token = await sign(owner)
   const other = await sign('user_other')
+  const explorer = await sign(owner, 'https://jinwookie-golf-api.vercel.app')
   const request = (path: string, method = 'GET', data?: unknown, auth = token) =>
     app.request('/api/rounds' + path, {
       method,
@@ -50,6 +51,7 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
     (await request('', 'GET', undefined, await sign(owner, 'https://wrong.example'))).status,
     401,
   )
+  assert.equal((await request('', 'GET', undefined, explorer)).status, 200)
   const created = await request('', 'POST', {
     courseId: 'rockleigh-red-white',
     color: 'white',
