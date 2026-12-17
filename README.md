@@ -4,6 +4,8 @@ Public, read-only course catalog for jinwookie-golf-web. Uses Node 24, TypeScrip
 
 ## Run locally
 
+When running alongside jinwookie-golf-web, set PORT=3001 in .env and use http://127.0.0.1:3001. Without PORT the local server defaults to 3000.
+
 Run npm ci, npm test and npm start. Open http://127.0.0.1:3000/api/courses or /api/courses/overpeck. GET /api/health reports whether the configured source is sample or postgres. It does not check database connectivity.
 
 Without DATABASE_URL the API serves the five provisional records in src/catalog.ts. Overpeck and Rockleigh Red/White are seeded into PostgreSQL. Check course details with [Bergen County Golf](https://golfbergencounty.com/) before seeding. Only the Red/White layout at Rockleigh is included. No tee or scorecard values have been inferred.
