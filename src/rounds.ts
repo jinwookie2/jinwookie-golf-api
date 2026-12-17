@@ -6,7 +6,7 @@ import type { PrismaClient, Score } from '@prisma/client'
 import { z } from 'zod'
 
 const origin = process.env.GOLF_WEB_ORIGIN || 'https://jinwookie-golf-web.vercel.app'
-const issuer = process.env.CLERK_ISSUER || 'https://desired-crawdad-97.clerk.accounts.dev'
+import { issuer, parties } from './clerk.js'
 const keys = createRemoteJWKSet(new URL('/.well-known/jwks.json', issuer))
 
 async function authenticate(token: string) {
@@ -16,7 +16,7 @@ async function authenticate(token: string) {
     requiredClaims: ['exp', 'sub', 'sid', 'azp', 'iat'],
   })
   if (
-    payload.azp !== origin ||
+    typeof payload.azp !== 'string' || !parties.has(payload.azp) ||
     payload.sts === 'pending' ||
     typeof payload.sid !== 'string' ||
     !payload.sid.startsWith('sess_') ||

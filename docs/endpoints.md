@@ -1,6 +1,6 @@
 # Jinwookie Golf API reference
 
-Open `/docs` on your API deployment to run requests against that deployment. Private requests require a short-lived Clerk session token. Writes affect the configured database.
+Open `/docs` on your API deployment to run requests against that deployment. Select a private endpoint and choose Sign in with Clerk. The explorer fetches a session token for each request. Sign out to clear private results. Writes affect the configured database.
 
 Production base URL `https://jinwookie-golf-api.vercel.app/api`  
 Local base URL `http://127.0.0.1:3000/api`

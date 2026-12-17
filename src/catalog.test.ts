@@ -72,5 +72,8 @@ test('API explorer includes the nine routes and prevents external connections', 
   assert.match(res.headers.get('content-security-policy')!, /connect-src 'self'/)
   const html = await res.text()
   assert.equal(html.match(/\['(GET|POST|PUT)',/g)?.length, 9)
+  assert.match(html, /Sign in with Clerk/)
+  assert.match(html, /session.getToken/)
+  assert.doesNotMatch(html, /Session JWT only/)
   assert.ok(html.includes('/rounds/{roundId}/holes/{number}'))
 })
