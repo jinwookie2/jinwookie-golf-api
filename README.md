@@ -1,0 +1,24 @@
+# Jinwookie Golf API
+
+Public, read-only course catalog for jinwookie-golf-web. Uses Node 24, TypeScript, Hono and Prisma. The Vercel Hono entry point is src/index.ts.
+
+## Run locally
+
+Run npm ci, npm test and npm start. Open http://127.0.0.1:3000/api/courses or /api/courses/overpeck. GET /api/health reports whether the configured source is sample or postgres. It does not check database connectivity.
+
+Without DATABASE_URL the API serves the five provisional records in src/catalog.ts. Only Overpeck is seeded into PostgreSQL. Check course details with [Bergen County Golf](https://golfbergencounty.com/) before seeding. Only the Red/White layout at Rockleigh is included. No tee or scorecard values have been inferred.
+
+## Connect Neon
+
+1. Copy .env.example to .env and set DATABASE_URL to a direct Neon PostgreSQL connection string for a development branch. Keep credentials out of Git.
+2. Run npm run migrate and npm run seed. Rerunning the seed updates the same stable IDs.
+3. Restart the server and check the course list.
+4. Import this repository as a separate Vercel Hono project, use npm run build and set DATABASE_URL to the pooled connection string for the migrated branch. Use separate branches for preview and production.
+
+The catalog allows public cross-origin reads. Add Clerk session verification and per-user authorization before introducing any personal data.
+
+## Reproduce the Overpeck import
+
+Run npm run db:populate after npm ci with DATABASE_URL set in .env. This runs the versioned SQL migrations in prisma/migrations and then prisma/seed.ts using prisma/data/nj/bergen/overpeck.json. The script updates Overpeck by stable ID and leaves other courses alone. Use Git history to track data corrections. Never commit .env.
+
+The contact details come from Bergen County Golf's published structured data. Hole-by-hole yardages, pars and ratings are pending a current scorecard.
