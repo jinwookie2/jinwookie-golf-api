@@ -1,9 +1,11 @@
 import { PrismaClient } from '@prisma/client'
-import course from './data/nj/bergen/overpeck.json' with { type: 'json' }
-import { layout, tees } from '../src/card.js'
+import rockleigh from './data/nj/bergen/rockleigh-red-white.json' with { type: 'json' }
+import overpeck from './data/nj/bergen/overpeck.json' with { type: 'json' }
+import { cards } from '../src/card.js'
 
 const db = new PrismaClient()
-try {
+async function seed(course: typeof overpeck) {
+  const { layout, tees } = cards.get(course.id)!
   await db.$transaction([
     db.course.upsert({ where: { id: course.id }, create: course, update: course }),
     ...layout.map(h => db.hole.upsert({
@@ -14,11 +16,14 @@ try {
       where: { courseId_color: { courseId: t.courseId, color: t.color } },
       create: t, update: t,
     })),
-    ...tees.flatMap(t => t.distances.map(({ yards, ...key }) => db.teeHole.upsert({
-      where: { courseId_color_number: key }, create: { ...key, yards }, update: { yards },
+    ...tees.flatMap(t => t.distances.map(({ yards, parOverride, ...key }) => db.teeHole.upsert({
+      where: { courseId_color_number: key }, create: { ...key, yards, parOverride }, update: { yards, parOverride },
     }))),
   ])
-  console.log('Imported Overpeck with 18 holes, 4 tees and 72 distances.')
+  console.log('Imported', course.name, layout.length, 'holes', tees.length, 'tees')
+}
+try {
+  for (const course of [overpeck, rockleigh]) await seed(course)
 } finally {
   await db.$disconnect()
 }

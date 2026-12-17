@@ -23,12 +23,13 @@ model Course {
 }
 
 model Hole {
-  courseId    String
-  number      Int
-  par         Int
-  strokeIndex Int
-  course      Course    @relation(fields: [courseId], references: [id])
-  distances   TeeHole[]
+  nineStrokeIndex Int?
+  courseId        String
+  number          Int
+  par             Int
+  strokeIndex     Int
+  course          Course    @relation(fields: [courseId], references: [id])
+  distances       TeeHole[]
 
   @@id([courseId, number])
 }
@@ -45,12 +46,13 @@ model Tee {
 }
 
 model TeeHole {
-  courseId String
-  color    String
-  number   Int
-  yards    Int
-  hole     Hole   @relation(fields: [courseId, number], references: [courseId, number])
-  tee      Tee    @relation(fields: [courseId, color], references: [courseId, color])
+  parOverride Int?
+  courseId    String
+  color       String
+  number      Int
+  yards       Int
+  hole        Hole   @relation(fields: [courseId, number], references: [courseId, number])
+  tee         Tee    @relation(fields: [courseId, color], references: [courseId, color])
 
   @@id([courseId, color, number])
 }

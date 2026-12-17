@@ -45,3 +45,23 @@ test('Overpeck matches printed totals and stroke indexes', async () => {
   assert.deepEqual((await (await app.request(path+'?tee=white')).json()).tees, [tees[1]])
   assert.equal((await app.request(path+'?tee=blue')).status, 404)
 })
+
+test('Rockleigh uses Red and White nines and tee-specific pars', async () => {
+  const path = '/api/courses/rockleigh-red-white/scorecard'
+  const { holes, tees } = await (await app.request(path)).json()
+  assert.equal(holes.length, 18)
+  assert.equal(tees.length, 4)
+  assert.deepEqual(holes.map((h: {strokeIndex:number}) => h.strokeIndex), [11,17,3,15,9,7,1,13,5,14,2,8,16,10,4,18,6,12])
+  for (const start of [0, 9]) {
+    assert.deepEqual(holes.slice(start,start+9).map((h: {nineStrokeIndex:number}) => h.nineStrokeIndex).sort(), [1,2,3,4,5,6,7,8,9])
+  }
+  for (const [i,t] of tees.entries()) {
+    const sum = (a: number[]) => a.reduce((x,y) => x+y,0)
+    assert.equal(t.yards.length,18)
+    assert.equal(sum(t.yards.slice(0,9)), [3529,3244,3003,2669][i])
+    assert.equal(t.total,[6812,6298,5798,5254][i])
+    assert.equal(sum(t.pars), i === 0 ? 71 : 72)
+    const filtered = await (await app.request(path+'?tee='+t.color)).json()
+    assert.equal(filtered.holes[16].par,i === 0 ? 4 : 5)
+  }
+})
