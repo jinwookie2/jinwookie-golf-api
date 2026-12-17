@@ -1,0 +1,2 @@
+ALTER TABLE "TeeHole" ADD COLUMN "parOverride" INTEGER;
+ALTER TABLE "Hole" ADD COLUMN "nineStrokeIndex" INTEGER;
