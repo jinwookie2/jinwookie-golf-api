@@ -1,4 +1,4 @@
-import { isWebPreview } from "./previews.js"
+import { timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
@@ -6,20 +6,27 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 import type { PrismaClient, Score } from '@prisma/client'
 import { z } from 'zod'
 
-import { issuer, parties, webOrigins } from './clerk.js'
+const origin = process.env.GOLF_WEB_ORIGIN || 'https://jinwookie-golf-web.vercel.app'
+import { issuer, parties } from './clerk.js'
 const keys = createRemoteJWKSet(new URL('/.well-known/jwks.json', issuer))
 
-async function authenticate(token: string) {
+function trustedServer(value?: string) {
+  const secret = process.env.GOLF_INTERNAL_API_SECRET
+  if (!secret || secret.length < 32 || !value) return false
+  const expected = Buffer.from(secret)
+  const actual = Buffer.from(value)
+  return expected.length === actual.length && timingSafeEqual(expected, actual)
+}
+
+async function authenticate(token: string, serverSecret?: string) {
   const { payload } = await jwtVerify(token, keys, {
     issuer,
     algorithms: ['RS256'],
     requiredClaims: ['exp', 'sub', 'sid', 'azp', 'iat'],
   })
-  if (typeof payload.azp !== 'string' || (!parties.has(payload.azp) && !(await isWebPreview(payload.azp)))) {
-    console.warn('Clerk session rejected: untrusted authorized party (azp)')
-    return null
-  }
   if (
+    typeof payload.azp !== 'string' || !payload.azp ||
+    (!parties.has(payload.azp) && !trustedServer(serverSecret)) ||
     payload.sts === 'pending' ||
     typeof payload.sid !== 'string' ||
     !payload.sid.startsWith('sess_') ||
@@ -98,7 +105,7 @@ export function rounds(db: PrismaClient | null, verify = authenticate) {
   api.use(
     '*',
     cors({
-      origin: async (origin) => webOrigins.has(origin) || await isWebPreview(origin) ? origin : null,
+      origin,
       allowHeaders: ['Authorization', 'Content-Type'],
       allowMethods: ['GET', 'POST', 'PUT'],
     }),
@@ -106,7 +113,7 @@ export function rounds(db: PrismaClient | null, verify = authenticate) {
   api.use('*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store')
     const token = /^Bearer (\S+)$/i.exec(c.req.header('Authorization') ?? '')?.[1]
-    const owner = token && (await verify(token).catch(() => null))
+    const owner = token && (await verify(token, c.req.header('X-Golf-Internal-Secret')).catch(() => null))
     if (!owner) return c.json({ error: 'Sign in required' }, 401)
     if (!db) return c.json({ error: 'Database unavailable' }, 503)
     c.set('owner', owner)
