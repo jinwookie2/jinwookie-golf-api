@@ -56,3 +56,37 @@ For the signed session integration test set TEST_DATABASE_URL to a migrated, see
 ### Explorer sign-in
 
 Select a private route at /docs and sign in with Clerk. Set GOLF_DOCS_ORIGIN to the exact API origin for custom domains or local development (e.g. http://localhost:3001). GOLF_WEB_ORIGIN remains the web frontend origin. Vercel previews also accept their own deployment and branch URLs. Keep CLERK_PUBLISHABLE_KEY and CLERK_ISSUER paired when switching Clerk instances. Only the publishable key belongs in the browser.
+
+## Round tracking from trusted previews
+
+Generate one shared random value with `openssl rand -hex 32`. Set it as
+`GOLF_INTERNAL_API_SECRET` on the API and trusted web server deployments
+that call it. Redeploy the API first, then the web app. Use HTTPS and the
+same Clerk issuer. Keep the value out of client bundles, logs, untrusted
+builds and Git. Use separate values for isolated API environments.
+
+The web Server Action checks the session origin before sending the secret.
+The API accepts a matching secret in place of its static authorized-party
+allowlist for round requests only. Clerk verification and user ownership
+still apply. Without the secret the original origin rules apply.
+
+### Protecting another endpoint
+
+Use `requireAuth` from `src/auth.ts` on an individual route or a private router.
+
+```ts
+import { Hono } from 'hono'
+import { requireAuth } from './auth.js'
+
+const app = new Hono()
+app.get('/me', requireAuth, c => c.json({ id: c.var.userId }))
+
+const privateRoutes = new Hono().use('*', requireAuth)
+privateRoutes.get('/settings', c => c.json({ userId: c.var.userId }))
+app.route('/api/private', privateRoutes)
+```
+
+Register browser CORS before authentication when needed. The middleware
+sets private, no-store caching and returns 401 for invalid sessions.
+Scope database queries to the verified `c.var.userId` and enforce any
+additional permissions inside the handler.
