@@ -72,12 +72,17 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
     chips: 1,
     greensideBunkerShots: 1,
     gir: false,
+    girMiss: "short",
   }
   assert.equal((await request(path, 'PUT', data, other)).status, 404)
   assert.equal((await request('/' + id, 'GET', undefined, other)).status, 404)
   assert.equal((await request(path, 'PUT', { ...data, strokes: 4 })).status, 400)
   assert.equal((await request(path, 'PUT', data)).status, 200)
   const edited = await (await request(path, 'PUT', { ...data, drive: 'hit' })).json()
+  assert.equal(edited.scores[0].girMiss, "short")
+  assert.equal((await request(path, "PUT", { ...data, gir: true })).status, 400)
+  const cleared = await (await request(path, "PUT", { ...data, drive: "hit", girMiss: undefined })).json()
+  assert.equal(cleared.scores[0].girMiss, null)
   assert.equal(edited.summary.par, 5)
   assert.equal(edited.summary.strokes, 6)
   assert.equal(edited.summary.drivingAccuracy.percent, 100)
