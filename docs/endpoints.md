@@ -226,3 +226,7 @@ Check the HTTP status first. Application errors typically return JSON such as `{
 | 404 | Check the course, tee, scorecard, round or hole. Other players' rounds also return 404. |
 | 413 | Reduce the request body to 8 KiB or less. |
 | 503 | Configure DATABASE_URL for private scoring. |
+
+### DELETE /api/rounds/{id}
+
+Requires the owner's Clerk session. Permanently deletes the round and every associated hole score. Clients should confirm before sending this request. Returns 204 with no body on success, 401 for an invalid session, or 404 for a missing round or one belonging to another user.

@@ -75,7 +75,7 @@ export function rounds(db: PrismaClient | null) {
   const api = new Hono().use('*', cors({
     origin,
     allowHeaders: ['Authorization', 'Content-Type'],
-    allowMethods: ['GET', 'POST', 'PUT'],
+    allowMethods: ['GET', 'POST', 'PUT', 'DELETE'],
   })).use('*', requireAuth)
   api.use('*', async (c, next) => {
     if (!db) return c.json({ error: 'Database unavailable' }, 503)
@@ -109,6 +109,14 @@ export function rounds(db: PrismaClient | null) {
         .map(({ scores, ...round }) => ({ ...round, summary: summarize(scores) })),
       before: rows.length > 50 ? rows[49].id : null,
     })
+  })
+  api.delete('/:id', async (c) => {
+    // The Score foreign key cascades deletion in the same transaction.
+    const { count } = await db!.round.deleteMany({
+      where: { id: c.req.param('id'), owner: c.var.userId },
+    })
+    if (!count) return c.json({ error: 'Round not found' }, 404)
+    return c.body(null, 204)
   })
   api.get('/:id', async (c) => {
     const row = await db!.round.findFirst({
