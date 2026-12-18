@@ -57,23 +57,24 @@ For the signed session integration test set TEST_DATABASE_URL to a migrated, see
 
 Select a private route at /docs and sign in with Clerk. Set GOLF_DOCS_ORIGIN to the exact API origin for custom domains or local development (e.g. http://localhost:3001). GOLF_WEB_ORIGIN remains the web frontend origin. Vercel previews also accept their own deployment and branch URLs. Keep CLERK_PUBLISHABLE_KEY and CLERK_ISSUER paired when switching Clerk instances. Only the publishable key belongs in the browser.
 
-### Trust a frontend preview for private rounds
+### Automatically trust frontend previews for private rounds
 
-On the **API deployment used by the frontend** (see the web project's
-`GOLF_API_URL`), set `GOLF_WEB_PREVIEW_ORIGINS` and redeploy the API.
-For the round screen branch, use the following value if you trust that preview.
+Configure these variables once on the API deployment the frontend calls
+(the web project's GOLF_API_URL), then redeploy the API.
 
-```env
-GOLF_WEB_PREVIEW_ORIGINS=https://jinwookie-golf-web-git-codex-round-screen-jinwookie2.vercel.app
-```
+- GOLF_WEB_PROJECT_ID is the frontend project ID (prj_…) in Vercel project settings.
+- GOLF_VERCEL_TOKEN is a sensitive server-only Vercel access token with permission
+  to read that project's deployments and aliases. Use the narrowest scope available.
+- GOLF_VERCEL_TEAM_ID is the owning team ID (team_…) for team deployments.
 
-Use the exact HTTPS origin in the browser during sign-in. Branch aliases
-and individual deployment URLs are different origins. Separate multiple
-trusted Vercel origins with commas. Paths, trailing slashes and wildcards
-are ignored as invalid entries. Leave the variable empty to trust no extra
-previews. Keep `GOLF_WEB_ORIGIN` set to the primary site.
+Keep GOLF_WEB_ORIGIN set to the primary site. The API checks both Clerk azp and
+round CORS against ready preview deployments and branch aliases on vercel.app.
+Use the same Clerk issuer in both apps. Only enable this if everyone who can
+deploy to the web project is trusted with signed-in access. Review fork PRs
+before authorizing builds. Preview trust includes older ready deployments.
 
-Only allow previews running reviewed code. A branch alias follows new
-deployments. Remove stale entries and redeploy. The preview must use the
-same Clerk issuer as the API. Check API logs for "untrusted authorized
-party" if a signed-in request returns 401.
+Each API instance caches approvals for 60 seconds and denials for five seconds.
+Without credentials or when verification fails, new previews are denied.
+Production and docs keep their existing trust rules without a Vercel lookup.
+For manual exceptions GOLF_WEB_PREVIEW_ORIGINS accepts comma-separated exact
+HTTPS Vercel origins. Leave it empty for project verification only.

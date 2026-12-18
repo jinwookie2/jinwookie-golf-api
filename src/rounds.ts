@@ -1,3 +1,4 @@
+import { isWebPreview } from "./previews.js"
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
@@ -14,7 +15,7 @@ async function authenticate(token: string) {
     algorithms: ['RS256'],
     requiredClaims: ['exp', 'sub', 'sid', 'azp', 'iat'],
   })
-  if (typeof payload.azp !== 'string' || !parties.has(payload.azp)) {
+  if (typeof payload.azp !== 'string' || (!parties.has(payload.azp) && !(await isWebPreview(payload.azp)))) {
     console.warn('Clerk session rejected: untrusted authorized party (azp)')
     return null
   }
@@ -97,7 +98,7 @@ export function rounds(db: PrismaClient | null, verify = authenticate) {
   api.use(
     '*',
     cors({
-      origin: (origin) => webOrigins.has(origin) ? origin : null,
+      origin: async (origin) => webOrigins.has(origin) || await isWebPreview(origin) ? origin : null,
       allowHeaders: ['Authorization', 'Content-Type'],
       allowMethods: ['GET', 'POST', 'PUT'],
     }),
