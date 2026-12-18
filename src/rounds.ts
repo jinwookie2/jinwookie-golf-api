@@ -5,8 +5,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 import type { PrismaClient, Score } from '@prisma/client'
 import { z } from 'zod'
 
-const origin = process.env.GOLF_WEB_ORIGIN || 'https://jinwookie-golf-web.vercel.app'
-import { issuer, parties } from './clerk.js'
+import { issuer, parties, webOrigins } from './clerk.js'
 const keys = createRemoteJWKSet(new URL('/.well-known/jwks.json', issuer))
 
 async function authenticate(token: string) {
@@ -15,8 +14,11 @@ async function authenticate(token: string) {
     algorithms: ['RS256'],
     requiredClaims: ['exp', 'sub', 'sid', 'azp', 'iat'],
   })
+  if (typeof payload.azp !== 'string' || !parties.has(payload.azp)) {
+    console.warn('Clerk session rejected: untrusted authorized party (azp)')
+    return null
+  }
   if (
-    typeof payload.azp !== 'string' || !parties.has(payload.azp) ||
     payload.sts === 'pending' ||
     typeof payload.sid !== 'string' ||
     !payload.sid.startsWith('sess_') ||
@@ -95,7 +97,7 @@ export function rounds(db: PrismaClient | null, verify = authenticate) {
   api.use(
     '*',
     cors({
-      origin,
+      origin: (origin) => webOrigins.has(origin) ? origin : null,
       allowHeaders: ['Authorization', 'Content-Type'],
       allowMethods: ['GET', 'POST', 'PUT'],
     }),
