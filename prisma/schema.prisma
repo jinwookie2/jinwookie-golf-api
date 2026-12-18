@@ -79,6 +79,7 @@ model Score {
   putts                Int?
   drive                String?
   gir                  Boolean?
+  girMiss              String?
   chips                Int?
   greensideBunkerShots Int?
   penalties            Int?

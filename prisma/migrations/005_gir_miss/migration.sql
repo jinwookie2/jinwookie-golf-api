@@ -1,0 +1,1 @@
+ALTER TABLE "Score" ADD COLUMN "girMiss" TEXT;

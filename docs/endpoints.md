@@ -141,6 +141,7 @@ PUT /rounds/{roundId}/holes/1 saves hole 1. Use an integer from 1 through 18. Sa
 | putts | Integer 0–99 | Putts taken |
 | drive | hit, left, right, short, long or miss | Fairway result. Omit or use null on par 3s |
 | gir | Boolean | Green in regulation, recorded explicitly |
+| girMiss | String | Optional left, right, short or long when gir is false |
 | chips | Integer 0–99 | Chip shots |
 | greensideBunkerShots | Integer 0–99 | Shots from greenside bunkers |
 | penalties | Integer 0–99 | Penalty strokes |

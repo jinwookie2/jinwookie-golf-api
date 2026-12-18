@@ -17,11 +17,13 @@ const score = z
     strokes: z.int().min(1).max(99),
     drive: z.enum(['hit', 'left', 'right', 'short', 'long', 'miss']).nullish().default(null),
     gir: z.boolean().nullish().default(null),
+    girMiss: z.enum(["left", "right", "short", "long"]).nullish().default(null),
     putts: count,
     chips: count,
     greensideBunkerShots: count,
     penalties: count,
   })
+  .refine((s) => s.girMiss == null || s.gir === false, "A green miss direction requires gir=false")
   .refine(
     (s) =>
       (s.putts ?? 0) + (s.chips ?? 0) + (s.greensideBunkerShots ?? 0) + (s.penalties ?? 0) <
