@@ -1,3 +1,4 @@
+import { Hono } from 'hono'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
@@ -55,4 +56,17 @@ test('trusted server requests still require a valid Clerk session', async (t) =>
   assert.equal((await response.json()).owner, 'user_test')
   const preflight = await api.request('/', { method: 'OPTIONS', headers: { Origin: preview } })
   assert.notEqual(preflight.headers.get('Access-Control-Allow-Origin'), preview)
+
+  const { requireAuth } = await import('./auth.js')
+  const profile = new Hono().get('/me', requireAuth, c => c.json({ id: c.var.userId }))
+  const headers = { 'X-Golf-Internal-Secret': secret }
+  const denied = await profile.request('/me', { headers })
+  assert.equal(denied.status, 401)
+  assert.equal(denied.headers.get('Cache-Control'), 'private, no-store')
+  const allowed = await profile.request('/me', {
+    headers: { ...headers, Authorization: 'Bearer ' + jwt },
+  })
+  assert.equal(allowed.status, 200)
+  assert.deepEqual(await allowed.json(), { id: 'user_test' })
+  assert.equal(allowed.headers.get('Cache-Control'), 'private, no-store')
 })

@@ -1,42 +1,11 @@
-import { timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
-import { createRemoteJWKSet, jwtVerify } from 'jose'
+import { requireAuth } from './auth.js'
 import type { PrismaClient, Score } from '@prisma/client'
 import { z } from 'zod'
 
 const origin = process.env.GOLF_WEB_ORIGIN || 'https://jinwookie-golf-web.vercel.app'
-import { issuer, parties } from './clerk.js'
-const keys = createRemoteJWKSet(new URL('/.well-known/jwks.json', issuer))
-
-function trustedServer(value?: string) {
-  const secret = process.env.GOLF_INTERNAL_API_SECRET
-  if (!secret || secret.length < 32 || !value) return false
-  const expected = Buffer.from(secret)
-  const actual = Buffer.from(value)
-  return expected.length === actual.length && timingSafeEqual(expected, actual)
-}
-
-async function authenticate(token: string, serverSecret?: string) {
-  const { payload } = await jwtVerify(token, keys, {
-    issuer,
-    algorithms: ['RS256'],
-    requiredClaims: ['exp', 'sub', 'sid', 'azp', 'iat'],
-  })
-  if (
-    typeof payload.azp !== 'string' || !payload.azp ||
-    (!parties.has(payload.azp) && !trustedServer(serverSecret)) ||
-    payload.sts === 'pending' ||
-    typeof payload.sid !== 'string' ||
-    !payload.sid.startsWith('sess_') ||
-    typeof payload.sub !== 'string' ||
-    !payload.sub.startsWith('user_')
-  )
-    return null
-  return payload.sub
-}
-
 const start = z.strictObject({
   courseId: z.string().min(1).max(100),
   color: z.string().min(1).max(30).toLowerCase(),
@@ -100,23 +69,14 @@ const fields = {
   scores: { orderBy: { number: 'asc' } },
 } as const
 
-export function rounds(db: PrismaClient | null, verify = authenticate) {
-  const api = new Hono<{ Variables: { owner: string } }>()
-  api.use(
-    '*',
-    cors({
-      origin,
-      allowHeaders: ['Authorization', 'Content-Type'],
-      allowMethods: ['GET', 'POST', 'PUT'],
-    }),
-  )
+export function rounds(db: PrismaClient | null) {
+  const api = new Hono().use('*', cors({
+    origin,
+    allowHeaders: ['Authorization', 'Content-Type'],
+    allowMethods: ['GET', 'POST', 'PUT'],
+  })).use('*', requireAuth)
   api.use('*', async (c, next) => {
-    c.header('Cache-Control', 'private, no-store')
-    const token = /^Bearer (\S+)$/i.exec(c.req.header('Authorization') ?? '')?.[1]
-    const owner = token && (await verify(token, c.req.header('X-Golf-Internal-Secret')).catch(() => null))
-    if (!owner) return c.json({ error: 'Sign in required' }, 401)
     if (!db) return c.json({ error: 'Database unavailable' }, 503)
-    c.set('owner', owner)
     await next()
   })
   api.use('*', bodyLimit({ maxSize: 8192 }))
@@ -128,7 +88,7 @@ export function rounds(db: PrismaClient | null, verify = authenticate) {
     const tee = await db!.tee.findUnique({ where: { courseId_color: { courseId, color } } })
     if (!tee) return c.json({ error: 'Unknown course or tee' }, 404)
     const round = await db!.round.create({
-      data: { owner: c.get('owner'), courseId, color, playedOn: new Date(playedOn) },
+      data: { owner: c.var.userId, courseId, color, playedOn: new Date(playedOn) },
       select: fields,
     })
     return c.json({ ...round, summary: summarize([]) }, 201)
@@ -136,7 +96,7 @@ export function rounds(db: PrismaClient | null, verify = authenticate) {
   api.get('/', async (c) => {
     const cursor = c.req.query('before')
     const rows = await db!.round.findMany({
-      where: { owner: c.get('owner'), ...(cursor ? { id: { lt: cursor } } : {}) },
+      where: { owner: c.var.userId, ...(cursor ? { id: { lt: cursor } } : {}) },
       orderBy: { id: 'desc' },
       take: 51,
       select: fields,
@@ -150,7 +110,7 @@ export function rounds(db: PrismaClient | null, verify = authenticate) {
   })
   api.get('/:id', async (c) => {
     const row = await db!.round.findFirst({
-      where: { owner: c.get('owner'), id: c.req.param('id') },
+      where: { owner: c.var.userId, id: c.req.param('id') },
       select: fields,
     })
     return row
@@ -164,7 +124,7 @@ export function rounds(db: PrismaClient | null, verify = authenticate) {
     if (!Number.isInteger(number) || number < 1 || number > 18)
       return c.json({ error: 'Invalid hole' }, 400)
     const round = await db!.round.findFirst({
-      where: { owner: c.get('owner'), id: c.req.param('id') },
+      where: { owner: c.var.userId, id: c.req.param('id') },
     })
     if (!round) return c.json({ error: 'Round not found' }, 404)
     const key = { courseId: round.courseId, color: round.color, number }
