@@ -53,7 +53,9 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
   )
   assert.equal((await request('', 'GET', undefined, explorer)).status, 200)
   await t.test('bag persists for its owner only', async () => {
-    const clubs = [{ id: crypto.randomUUID(), name: 'Driver', carry: 230, loft: 10.5 }]
+    const clubs = Array.from({ length: 100 }, (_, i) => ({
+      id: crypto.randomUUID(), name: 'Club ' + i, carry: 230, loft: 10.5,
+    }))
     const read = async (jwt: string) => (await app.request('/api/bag', {
       headers: { Authorization: 'Bearer ' + jwt },
     })).json()

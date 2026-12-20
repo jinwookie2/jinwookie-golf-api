@@ -12,14 +12,14 @@ const club = z.strictObject({
 })
 
 export const bagInput = z.strictObject({
-  clubs: z.array(club).max(14)
+  clubs: z.array(club)
     .refine(rows => new Set(rows.map(c => c.id)).size === rows.length)
     .refine(rows => new Set(rows.map(c => c.name.toLowerCase())).size === rows.length),
 })
 
 export function bag(db: PrismaClient | null) {
   const api = new Hono().use('*', requireAuth)
-  api.use('*', bodyLimit({ maxSize: 8192 }))
+  api.use('*', bodyLimit({ maxSize: 1024 * 1024 }))
   api.get('/', async c => {
     if (!db) return c.json({ error: 'Database unavailable' }, 503)
     const row = await db.bag.findUnique({ where: { owner: c.var.userId } })

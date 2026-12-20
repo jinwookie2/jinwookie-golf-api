@@ -235,7 +235,7 @@ Requires the owner's Clerk session. Permanently deletes the round and every asso
 
 GET /api/bag returns the signed-in golfer's bag (initially {"clubs":[]}).
 PUT /api/bag replaces it and returns the same shape. Use the same Bearer
-session as rounds. Send up to 14 clubs with unique UUID ids and unique names
+session as rounds. Send any number of clubs with unique UUID ids and unique names
 (1–40 characters). Carry is whole yards (1–600), loft is degrees (0–90).
 Use null for unknown values. Preserve ids across edits.
 
