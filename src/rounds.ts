@@ -68,6 +68,7 @@ const fields = {
   courseId: true,
   color: true,
   playedOn: true,
+  finished: true,
   scores: { orderBy: { number: 'asc' } },
 } as const
 
@@ -109,6 +110,14 @@ export function rounds(db: PrismaClient | null) {
         .map(({ scores, ...round }) => ({ ...round, summary: summarize(scores) })),
       before: rows.length > 50 ? rows[49].id : null,
     })
+  })
+  api.put('/:id/finish', async (c) => {
+    const { count } = await db!.round.updateMany({
+      where: { id: c.req.param('id'), owner: c.var.userId },
+      data: { finished: true },
+    })
+    if (!count) return c.json({ error: 'Round not found' }, 404)
+    return c.json({ finished: true })
   })
   api.delete('/:id', async (c) => {
     // The Score foreign key cascades deletion in the same transaction.

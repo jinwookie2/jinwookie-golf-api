@@ -52,6 +52,7 @@ const endpoints=[
 ['GET','Round history','/rounds','Lists up to 50 of your rounds. Use the returned before cursor for the next page.','before'],
 ['GET','Round details','/rounds/{roundId}','Read saved holes and round statistics. Copy an id from Round history or start a round.'],
 ['POST','Start round','/rounds','Creates a new round each time. Use a course ID, tee color and date played (YYYY-MM-DD).',null,{courseId:'overpeck',color:'white',playedOn:new Date().toISOString().slice(0,10)}],
+['PUT','Finish round','/rounds/{roundId}/finish','Mark a round finished with any number of saved holes.'],
 ['PUT','Save hole','/rounds/{roundId}/holes/{number}','Replaces this hole. Strokes include penalties. Omitted stats are cleared. Drive accepts hit, left, right, short, long or miss. Omit drive on par 3s. Set gir to true or false for green in regulation. When false, girMiss can be left, right, short or long.',null,{strokes:6,putts:2,drive:'right',gir:false,chips:1,greensideBunkerShots:0,penalties:1}]
 ]
 let current,params={},roundId=''
