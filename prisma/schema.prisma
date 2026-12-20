@@ -59,6 +59,7 @@ model TeeHole {
 }
 
 model Round {
+  finished  Boolean  @default(false)
   id        String   @id @default(uuid(7))
   owner     String
   playedOn  DateTime @db.Date
