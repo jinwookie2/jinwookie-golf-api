@@ -87,3 +87,8 @@ model Score {
 
   @@id([roundId, number])
 }
+
+model Bag {
+  owner String @id
+  clubs Json
+}

@@ -230,3 +230,13 @@ Check the HTTP status first. Application errors typically return JSON such as `{
 ### DELETE /api/rounds/{id}
 
 Requires the owner's Clerk session. Permanently deletes the round and every associated hole score. Clients should confirm before sending this request. Returns 204 with no body on success, 401 for an invalid session, or 404 for a missing round or one belonging to another user.
+
+## My Bag
+
+GET /api/bag returns the signed-in golfer's bag (initially {"clubs":[]}).
+PUT /api/bag replaces it and returns the same shape. Use the same Bearer
+session as rounds. Send up to 14 clubs with unique UUID ids and unique names
+(1–40 characters). Carry is whole yards (1–600), loft is degrees (0–90).
+Use null for unknown values. Preserve ids across edits.
+
+    {"clubs":[{"id":"ed6f1479-9c1a-48d7-9084-ecaa57515287","name":"Driver","carry":235,"loft":10.5}]}

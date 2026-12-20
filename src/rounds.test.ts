@@ -52,6 +52,27 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
     401,
   )
   assert.equal((await request('', 'GET', undefined, explorer)).status, 200)
+  await t.test('bag persists for its owner only', async () => {
+    const clubs = [{ id: crypto.randomUUID(), name: 'Driver', carry: 230, loft: 10.5 }]
+    const read = async (jwt: string) => (await app.request('/api/bag', {
+      headers: { Authorization: 'Bearer ' + jwt },
+    })).json()
+    const write = (rows: typeof clubs) => app.request('/api/bag', {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clubs: rows }),
+    })
+    try {
+      assert.equal((await write(clubs)).status, 200)
+      assert.equal((await write([...clubs, ...clubs])).status, 400)
+      assert.deepEqual(await read(token), { clubs })
+      assert.deepEqual(await read(await sign('user_' + crypto.randomUUID())), { clubs: [] })
+      assert.equal((await write([])).status, 200)
+      assert.deepEqual(await read(token), { clubs: [] })
+    } finally {
+      await db.bag.deleteMany({ where: { owner } })
+    }
+  })
   const created = await request('', 'POST', {
     courseId: 'rockleigh-red-white',
     color: 'white',

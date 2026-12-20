@@ -1,3 +1,4 @@
+import { bag } from './bag.js'
 import { docs } from './docs.js'
 import { rounds } from './rounds.js'
 import { Hono } from 'hono'
@@ -8,6 +9,7 @@ import { courses, scope } from './catalog.js'
 const db = process.env.DATABASE_URL ? new PrismaClient() : null
 const app = new Hono()
 app.get('/docs', docs)
+app.route('/api/bag', bag(db))
 app.route('/api/rounds', rounds(db))
 app.use('/api/courses', cors({ allowMethods: ['GET'] }))
 app.use('/api/courses/*', cors({ allowMethods: ['GET'] }))
