@@ -82,6 +82,26 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
   })
   assert.equal(created.status, 201)
   const { id } = await created.json()
+  await t.test('private shot tracking, corrections and stale edits', async () => {
+    const path = '/' + id + '/holes/1/shots'
+    const start = { lat: 40, lng: -74, accuracyMeters: 5, at: '2026-06-01T10:00:00Z',
+      club: { id: crypto.randomUUID(), name: 'Driver' } }
+    const end = { ...start, lat: 40.002, club: null }
+    const marks = [start, end]
+    assert.equal((await request(path, 'GET', undefined, other)).status, 404)
+    assert.equal((await request(path, 'PUT', { revision: 0, marks }, other)).status, 404)
+    assert.deepEqual(await (await request(path)).json(), { revision: 0, marks: [], shots: [] })
+    const writes = await Promise.all([0,0].map(revision => request(path, 'PUT', { revision, marks })))
+    assert.deepEqual(writes.map(r => r.status).sort(), [200,409])
+    const mid = { ...start, lat: 40.001, estimated: true }
+    const updated = await request(path, 'PUT', { revision: 1, marks: [start, mid, end] })
+    assert.equal(updated.status, 200)
+    const saved = await (await request(path)).json()
+    assert.equal(saved.shots.length, 2)
+    assert.equal(saved.marks[1].estimated, true)
+    assert.equal(saved.revision, 2)
+    assert.equal(await db.score.count({ where: { roundId: id } }), 0)
+  })
   t.after(async () => {
     await db.round.deleteMany({ where: { id, owner } })
     await db.$disconnect()
