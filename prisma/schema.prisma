@@ -68,6 +68,7 @@ model Round {
   color     String
   tee       Tee      @relation(fields: [courseId, color], references: [courseId, color])
   scores    Score[]
+  tracks    ShotTrack[]
 
   @@index([owner, playedOn])
 }
@@ -92,4 +93,14 @@ model Score {
 model Bag {
   owner String @id
   clubs Json
+}
+
+model ShotTrack {
+  roundId  String
+  number   Int
+  revision Int    @default(1)
+  marks    Json
+  round    Round  @relation(fields: [roundId], references: [id], onDelete: Cascade)
+
+  @@id([roundId, number])
 }

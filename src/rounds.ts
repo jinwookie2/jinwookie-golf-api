@@ -1,3 +1,4 @@
+import { trackInput, trackView } from './shots.js'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
@@ -83,6 +84,40 @@ export function rounds(db: PrismaClient | null) {
     await next()
   })
   api.use('*', bodyLimit({ maxSize: 8192 }))
+  const trackPath = '/:id/holes/:number/shots'
+  api.on(['GET', 'PUT'], trackPath, async c => {
+    const number = Number(c.req.param('number'))
+    if (!Number.isInteger(number) || number < 1 || number > 18)
+      return c.json({ error: 'Invalid hole' }, 400)
+    const roundId = c.req.param('id')
+    const owner = c.var.userId
+    const key = { roundId, number }
+    const where = { roundId_number: key }
+    const round = await db!.round.findFirst({
+      where: { id: roundId, owner, tee: { distances: { some: { number } } } },
+      select: { finished: true },
+    })
+    if (!round) return c.json({ error: 'Hole not found' }, 404)
+    if (c.req.method === 'GET')
+      return c.json(trackView(await db!.shotTrack.findUnique({ where })))
+    if (round.finished) return c.json({ error: 'Round finished' }, 409)
+    const input = trackInput.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: 'Invalid shot track' }, 400)
+    const { revision, marks } = input.data
+    const result = await db!.$transaction(async tx => {
+      // Serialize against round completion and concurrent first writes.
+      const locked = await tx.$queryRaw`SELECT id FROM "Round" WHERE id = ${roundId}
+        AND owner = ${owner} AND NOT finished FOR UPDATE` as unknown[]
+      if (!locked.length) return null
+      const current = await tx.shotTrack.findUnique({ where })
+      if ((current?.revision ?? 0) !== revision) return null
+      return tx.shotTrack.upsert({
+        where, create: { ...key, marks }, update: { marks, revision: { increment: 1 } },
+      })
+    })
+    if (!result) return c.json({ error: 'Round or shots changed, reload before editing' }, 409)
+    return c.json(trackView(result))
+  })
   api.post('/', async (c) => {
     const input = start.safeParse(await c.req.json().catch(() => null))
     if (!input.success)

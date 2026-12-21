@@ -90,3 +90,13 @@ Register browser CORS before authentication when needed. The middleware
 sets private, no-store caching and returns 401 for invalid sessions.
 Scope database queries to the verified `c.var.userId` and enforce any
 additional permissions inside the handler.
+
+### Shot tracking
+
+Authenticated GET and PUT /api/rounds/:id/holes/:number/shots use the round owner and tee layout. GET starts at revision 0 with empty marks and shots. PUT replaces the ordered marks with the revision from the last response. Reload on 409 (stale revision or finished round).
+
+    {"revision":0,"marks":[{"lat":37.42,"lng":-122.08,"accuracyMeters":4,"at":"2026-06-14T10:00:00Z","club":{"id":"c4d23fb2-1606-49d7-b683-94385f2e184a","name":"Driver"}}]}
+
+Append a mark at each club tap using the bag ID and name snapshot. A mark closes the preceding active shot and starts the selected club. Use club null to finish without starting another shot. Undo removes the last mark. Send UTC timestamps, at most 32 marks and 8192 bytes per request. Responses include revision, marks and shots. Each shot references its zero-based startIndex in marks. The following mark is its endpoint. Straight-line distanceYards is null while active. Keep live location on the device between taps. Scores are separate.
+
+A manually interpolated mark includes estimated=true. Treat its location and timestamp as estimates, and both adjacent distances as estimated. Only GPS marks carry measured accuracy. For interpolated marks the client sends a conservative uncertainty based on the original segment length.
