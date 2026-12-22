@@ -2,7 +2,7 @@ import type { PrismaClient } from '@prisma/client'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { requireBagAuth } from './auth.js'
+import { requireAuth } from './auth.js'
 
 const club = z.strictObject({
   id: z.uuid(),
@@ -19,7 +19,7 @@ export const bagInput = z.strictObject({
 })
 
 export function bag(db: PrismaClient | null) {
-  const api = new Hono().use('*', requireBagAuth)
+  const api = new Hono().use('*', requireAuth)
   api.use('*', bodyLimit({ maxSize: 1024 * 1024 }))
   api.get('/', async c => {
     if (!db) return c.json({ error: 'Database unavailable' }, 503)

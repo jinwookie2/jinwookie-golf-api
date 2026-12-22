@@ -31,9 +31,10 @@ test('trusted server requests still require a valid Clerk session', async (t) =>
       .setIssuer(issuer).setSubject('user_test').setIssuedAt().setExpirationTime('1m')
       .setProtectedHeader({ alg: 'RS256', kid: 'test' }).sign(privateKey)
 
-  const start = (token: string, key?: string) => api.request('/', {
+  const start = (token: string, key?: string, extra: Record<string, string> = {}) => api.request('/', {
     method: 'POST',
     headers: {
+      ...extra,
       Authorization: 'Bearer ' + token,
       'Content-Type': 'application/json',
       ...(key && { 'X-Golf-Internal-Secret': key }),
@@ -50,13 +51,19 @@ test('trusted server requests still require a valid Clerk session', async (t) =>
   const native = await sign(undefined)
   const auth = { Authorization: 'Bearer ' + native, 'X-Golf-Account': 'user_test' }
   assert.equal((await start(native)).status, 401)
+  const round = await start(native, undefined, auth)
+  assert.equal(round.status, 201)
+  assert.equal((await round.json()).owner, 'user_test')
   assert.equal((await bags.request('/', { headers: auth })).status, 200)
   for (const headers of [
     { ...auth, Origin: primary },
     { ...auth, 'X-Golf-Account': 'user_other' },
     { ...auth, Authorization: 'Bearer ' + await sign(preview) },
     { ...auth, Authorization: 'Bearer ' + await sign(undefined, 'pending') },
-  ]) assert.equal((await bags.request('/', { headers })).status, 401)
+  ]) {
+    assert.equal((await bags.request('/', { headers })).status, 401)
+    assert.equal((await start(headers.Authorization.slice(7), undefined, headers)).status, 401)
+  }
   const put = (expected: unknown) => bags.request('/', {
     method: 'PUT', headers: auth, body: JSON.stringify({ clubs: [], expected }),
   })

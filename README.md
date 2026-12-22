@@ -103,6 +103,6 @@ A manually interpolated mark includes estimated=true. Treat its location and tim
 
 ### Native bag sync
 
-Only /api/bag accepts a verified Clerk session without azp when Origin is absent and X-Golf-Account matches the signed subject. This header guards account switches. Ownership always comes from the JWT. Present authorized parties follow existing checks.
+Shared authentication for bags and rounds accepts a verified Clerk session without azp when Origin is absent and X-Golf-Account matches the signed subject. This header guards account switches. Ownership always comes from the JWT. Present authorized parties follow existing checks.
 
-GET returns clubs and exists. Native PUT includes clubs and expected (the previously fetched club array, or null for a missing row). A 409 means the bag changed and the client should reload before resolving conflicts. Web PUT remains compatible. No migration is required.
+GET /api/bag returns clubs and exists. Native PUT includes clubs and expected (the previously fetched club array, or null for a missing row). A 409 means the bag changed and the client should reload before resolving conflicts. Web PUT remains compatible. No migration is required.

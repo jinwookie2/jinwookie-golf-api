@@ -32,20 +32,15 @@ async function authenticate(token: string, native: boolean, serverSecret?: strin
   return payload.sub
 }
 
-function session(allowNative: boolean) {
-  return createMiddleware<{ Variables: { userId: string } }>(async (c, next) => {
-    c.header('Cache-Control', 'private, no-store')
-    const token = /^Bearer (\S+)$/i.exec(c.req.header('Authorization') ?? '')?.[1]
-    // Native Clerk sessions may lack azp. Never exempt a present, untrusted party.
-    const account = c.req.header('X-Golf-Account')
-    const native = allowNative && !!account && c.req.header('Origin') === undefined
-    const userId = token && await authenticate(token, native, c.req.header('X-Golf-Internal-Secret')).catch(() => null)
-    if (!userId || (account !== undefined && account !== userId)) return c.json({ error: 'Sign in required' }, 401)
+export const requireAuth = createMiddleware<{ Variables: { userId: string } }>(async (c, next) => {
+  c.header('Cache-Control', 'private, no-store')
+  const token = /^Bearer (\S+)$/i.exec(c.req.header('Authorization') ?? '')?.[1]
+  // Native Clerk sessions may lack azp. Never exempt a present, untrusted party.
+  const account = c.req.header('X-Golf-Account')
+  const native = !!account && c.req.header('Origin') === undefined
+  const userId = token && await authenticate(token, native, c.req.header('X-Golf-Internal-Secret')).catch(() => null)
+  if (!userId || (account !== undefined && account !== userId)) return c.json({ error: 'Sign in required' }, 401)
 
-    c.set('userId', userId)
-    await next()
-  })
-}
-
-export const requireAuth = session(false)
-export const requireBagAuth = session(true)
+  c.set('userId', userId)
+  await next()
+})
