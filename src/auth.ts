@@ -12,15 +12,16 @@ function trustedServer(value?: string) {
   return expected.length === actual.length && timingSafeEqual(expected, actual)
 }
 
-async function authenticate(token: string, serverSecret?: string) {
+async function authenticate(token: string, native: boolean, serverSecret?: string) {
   const { payload } = await jwtVerify(token, keys, {
     issuer,
     algorithms: ['RS256'],
-    requiredClaims: ['exp', 'sub', 'sid', 'azp', 'iat'],
+    requiredClaims: ['exp', 'sub', 'sid', 'iat'],
   })
   if (
-    typeof payload.azp !== 'string' || !payload.azp ||
-    (!parties.has(payload.azp) && !trustedServer(serverSecret)) ||
+    (payload.azp === undefined ? !native :
+      typeof payload.azp !== 'string' || !payload.azp ||
+      (!parties.has(payload.azp) && !trustedServer(serverSecret))) ||
     payload.sts === 'pending' ||
     typeof payload.sid !== 'string' ||
     !payload.sid.startsWith('sess_') ||
@@ -34,8 +35,11 @@ async function authenticate(token: string, serverSecret?: string) {
 export const requireAuth = createMiddleware<{ Variables: { userId: string } }>(async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
   const token = /^Bearer (\S+)$/i.exec(c.req.header('Authorization') ?? '')?.[1]
-  const userId = token && await authenticate(token, c.req.header('X-Golf-Internal-Secret')).catch(() => null)
-  if (!userId) return c.json({ error: 'Sign in required' }, 401)
+  // Native Clerk sessions may lack azp. Never exempt a present, untrusted party.
+  const account = c.req.header('X-Golf-Account')
+  const native = !!account && c.req.header('Origin') === undefined
+  const userId = token && await authenticate(token, native, c.req.header('X-Golf-Internal-Secret')).catch(() => null)
+  if (!userId || (account !== undefined && account !== userId)) return c.json({ error: 'Sign in required' }, 401)
 
   c.set('userId', userId)
   await next()

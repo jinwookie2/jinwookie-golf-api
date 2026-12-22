@@ -100,3 +100,9 @@ Authenticated GET and PUT /api/rounds/:id/holes/:number/shots use the round owne
 Append a mark at each club tap using the bag ID and name snapshot. A mark closes the preceding active shot and starts the selected club. Use club null to finish without starting another shot. Undo removes the last mark. Send UTC timestamps, at most 32 marks and 8192 bytes per request. Responses include revision, marks and shots. Each shot references its zero-based startIndex in marks. The following mark is its endpoint. Straight-line distanceYards is null while active. Keep live location on the device between taps. Scores are separate.
 
 A manually interpolated mark includes estimated=true. Treat its location and timestamp as estimates, and both adjacent distances as estimated. Only GPS marks carry measured accuracy. For interpolated marks the client sends a conservative uncertainty based on the original segment length.
+
+### Native bag sync
+
+Shared authentication for bags and rounds accepts a verified Clerk session without azp when Origin is absent and X-Golf-Account matches the signed subject. This header guards account switches. Ownership always comes from the JWT. Present authorized parties follow existing checks.
+
+GET /api/bag returns clubs. Requests with X-Golf-Account also receive exists. Native PUT includes clubs and expected (the previously fetched club array, or null for a missing row). A 409 means the bag changed and the client should reload before resolving conflicts. Web PUT remains compatible. No migration is required.

@@ -26,20 +26,50 @@ test('trusted server requests still require a valid Clerk session', async (t) =>
     round: { create: async ({ data }: { data: { owner: string } }) => ({ ...data, id: 'test' }) },
   } as unknown as PrismaClient)
 
-  const sign = (azp: string, sts = 'active') =>
+  const sign = (azp: string | undefined, sts = 'active') =>
     new SignJWT({ azp, sid: 'sess_test', sts })
       .setIssuer(issuer).setSubject('user_test').setIssuedAt().setExpirationTime('1m')
       .setProtectedHeader({ alg: 'RS256', kid: 'test' }).sign(privateKey)
 
-  const start = (token: string, key?: string) => api.request('/', {
+  const start = (token: string, key?: string, extra: Record<string, string> = {}) => api.request('/', {
     method: 'POST',
     headers: {
+      ...extra,
       Authorization: 'Bearer ' + token,
       'Content-Type': 'application/json',
       ...(key && { 'X-Golf-Internal-Secret': key }),
     },
     body: JSON.stringify({ courseId: 'overpeck', color: 'white', playedOn: '2026-06-01' }),
   })
+
+  const { bag } = await import('./bag.js')
+  const bags = bag({ bag: {
+    findUnique: async () => null,
+    createMany: async () => ({ count: 1 }),
+    updateMany: async () => ({ count: 0 }),
+  } } as unknown as PrismaClient)
+  const native = await sign(undefined)
+  const auth = { Authorization: 'Bearer ' + native, 'X-Golf-Account': 'user_test' }
+  assert.equal((await start(native)).status, 401)
+  const round = await start(native, undefined, auth)
+  assert.equal(round.status, 201)
+  assert.equal((await round.json()).owner, 'user_test')
+  assert.equal((await bags.request('/', { headers: auth })).status, 200)
+  for (const headers of [
+    { ...auth, Origin: primary },
+    { ...auth, 'X-Golf-Account': 'user_other' },
+    { ...auth, Authorization: 'Bearer ' + await sign(preview) },
+    { ...auth, Authorization: 'Bearer ' + await sign(undefined, 'pending') },
+  ]) {
+    assert.equal((await bags.request('/', { headers })).status, 401)
+    assert.equal((await start(headers.Authorization.slice(7), undefined, headers)).status, 401)
+  }
+  const put = (expected: unknown) => bags.request('/', {
+    method: 'PUT', headers: auth, body: JSON.stringify({ clubs: [], expected }),
+  })
+  assert.equal((await put(undefined)).status, 400)
+  assert.equal((await put(null)).status, 200)
+  assert.equal((await put([])).status, 409)
 
   const jwt = await sign(preview)
   delete process.env.GOLF_INTERNAL_API_SECRET
