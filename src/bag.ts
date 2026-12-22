@@ -24,7 +24,10 @@ export function bag(db: PrismaClient | null) {
   api.get('/', async c => {
     if (!db) return c.json({ error: 'Database unavailable' }, 503)
     const row = await db.bag.findUnique({ where: { owner: c.var.userId } })
-    return c.json({ clubs: row?.clubs ?? [], exists: !!row })
+    const clubs = row?.clubs ?? []
+    return c.req.header('X-Golf-Account')
+      ? c.json({ clubs, exists: !!row })
+      : c.json({ clubs })
   })
   api.put('/', async c => {
     if (!db) return c.json({ error: 'Database unavailable' }, 503)

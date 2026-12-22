@@ -64,8 +64,22 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ clubs: rows }),
     })
+    const headers = {
+      Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'X-Golf-Account': owner,
+    }
+    const syncRead = async () => (await app.request('/api/bag', { headers })).json()
+    const syncWrite = (expected: typeof clubs | null, rows: typeof clubs) => app.request('/api/bag', {
+      method: 'PUT', headers, body: JSON.stringify({ clubs: rows, expected }),
+    })
     try {
+      assert.deepEqual(await syncRead(), { clubs: [], exists: false })
+      assert.equal((await syncWrite(null, clubs)).status, 200)
+      assert.equal((await syncWrite(null, [])).status, 409)
+      assert.equal((await syncWrite(clubs, [])).status, 200)
+      assert.deepEqual(await syncRead(), { clubs: [], exists: true })
       assert.equal((await write(clubs)).status, 200)
+      assert.equal((await syncWrite([], [])).status, 409)
+      assert.deepEqual(await syncRead(), { clubs, exists: true })
       assert.equal((await write([...clubs, ...clubs])).status, 400)
       assert.deepEqual(await read(token), { clubs })
       assert.deepEqual(await read(await sign('user_' + crypto.randomUUID())), { clubs: [] })
