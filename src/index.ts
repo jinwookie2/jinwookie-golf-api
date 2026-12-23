@@ -1,7 +1,7 @@
-import { courses } from './courses.js'
-import { bag } from './bag.js'
-import { docs } from './docs.js'
-import { rounds } from './rounds.js'
+import { courses } from './routes/courses.js'
+import { bag } from './routes/bag.js'
+import { docs } from './routes/docs.js'
+import { rounds } from './routes/rounds.js'
 import { Hono } from 'hono'
 import { PrismaClient } from '@prisma/client'
 

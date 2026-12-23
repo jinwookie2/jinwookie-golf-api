@@ -1,5 +1,5 @@
-import rockleigh from '../prisma/data/nj/bergen/rockleigh-red-white-card.json' with { type: 'json' }
-import overpeck from '../prisma/data/nj/bergen/overpeck-card.json' with { type: 'json' }
+import rockleigh from '../../prisma/data/nj/bergen/rockleigh-red-white-card.json' with { type: 'json' }
+import overpeck from '../../prisma/data/nj/bergen/overpeck-card.json' with { type: 'json' }
 
 type Card = Omit<typeof overpeck, 'tees'> & {
   rankByNine?: boolean

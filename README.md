@@ -2,7 +2,15 @@
 
 [API endpoint reference](docs/endpoints.md) · Public courses and private scoring
 
-Public, read-only course catalog for jinwookie-golf-web. Uses Node 24, TypeScript, Hono and Prisma. The Vercel Hono entry point is src/index.ts.
+The web and mobile clients share this Node 24, TypeScript, Hono and Prisma API. The Vercel entry point `src/index.ts` mounts each router and configures the database.
+
+| Directory | Responsibility |
+| --- | --- |
+| `src/routes/` | HTTP paths, request limits, status codes and compatibility routes |
+| `src/services/` | Course queries, scorecards, shot distances, bag updates and round transactions |
+| `src/schemas/` | Zod schemas for bag, score, round and shot payloads |
+| `src/middleware/` | Clerk session verification and account checks |
+| `src/data/` | Sample course records and scorecards shared with the database seed |
 
 ## Run locally
 
@@ -10,7 +18,7 @@ When running alongside jinwookie-golf-web, set PORT=3001 in .env and use http://
 
 Run npm ci, npm test and npm start. Open http://127.0.0.1:3000/api/courses or /api/courses/overpeck. GET /api/health reports whether the configured source is sample or postgres. It does not check database connectivity.
 
-Without DATABASE_URL the API serves the five provisional records in src/catalog.ts. Overpeck and Rockleigh Red/White are seeded into PostgreSQL. Check course details with [Bergen County Golf](https://golfbergencounty.com/) before seeding. Only the Red/White layout at Rockleigh is included. No tee or scorecard values have been inferred.
+Without DATABASE_URL the API serves the five provisional records in src/data/catalog.ts. Overpeck and Rockleigh Red/White are seeded into PostgreSQL. Check course details with [Bergen County Golf](https://golfbergencounty.com/) before seeding. Only the Red/White layout at Rockleigh is included. No tee or scorecard values have been inferred.
 
 ## Connect Neon
 
@@ -96,7 +104,7 @@ still apply. Without the secret the original origin rules apply.
 
 ### Protecting another endpoint
 
-Use `requireAuth` from `src/auth.ts` on an individual route or a private router.
+Use `requireAuth` from `src/middleware/auth.ts` on an individual route or a private router.
 
 ```ts
 import { Hono } from 'hono'

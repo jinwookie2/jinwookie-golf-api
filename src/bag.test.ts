@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bag, bagInput } from './bag.js'
+import { bag } from './routes/bag.js'
+import { bagInput } from './schemas/bag.js'
 
 test('bag requires a signed session for reads and writes', async () => {
   for (const method of ['GET', 'PUT'])

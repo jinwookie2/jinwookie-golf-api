@@ -1,17 +1,17 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
-import { requireAuth } from './auth.js'
+import { requireAuth } from '../middleware/auth.js'
 import type { PrismaClient } from '@prisma/client'
 import { legacyRounds, legacyRequest } from './legacy.js'
+import { shotTrack } from '../services/shots.js'
 import {
-  shotTrack,
   listRounds,
   saveRound,
   readRound,
   deleteRound,
   patchRound,
-} from './services/rounds.js'
+} from '../services/rounds.js'
 
 const origin = process.env.GOLF_WEB_ORIGIN || 'https://jinwookie-golf-web.vercel.app'
 export function rounds(db: PrismaClient | null, requireVersions = false) {

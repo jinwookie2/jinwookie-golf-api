@@ -91,8 +91,8 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
     }
   })
   await t.test('strict mode rejects legacy writes and keeps versioned clients working', async () => {
-    const { rounds } = await import('./rounds.js')
-    const { bag } = await import('./bag.js')
+    const { rounds } = await import('./routes/rounds.js')
+    const { bag } = await import('./routes/bag.js')
     const strict = rounds(db, true)
     const bags = bag(db, true)
     const id = newRoundId(() => crypto.randomUUID())

@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client'
 import rockleigh from './data/nj/bergen/rockleigh-red-white.json' with { type: 'json' }
 import overpeck from './data/nj/bergen/overpeck.json' with { type: 'json' }
-import { cards } from '../src/card.js'
+import { cards } from '../src/data/card.js'
 
 const db = new PrismaClient()
 async function seed(course: typeof overpeck) {

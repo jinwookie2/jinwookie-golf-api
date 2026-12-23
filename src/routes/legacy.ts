@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import type { PrismaClient } from '@prisma/client'
-import { start, score } from './round-input.js'
-import { createRound, editScorecard } from './services/rounds.js'
+import { start, score } from '../schemas/rounds.js'
+import { createRound, editScorecard } from '../services/rounds.js'
 
 type Operation = 'compact-history' | 'create' | 'finish' | 'hole' | 'unconditional-delete' | 'bag'
 
