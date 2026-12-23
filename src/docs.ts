@@ -46,6 +46,7 @@ const el=id=>document.getElementById(id)
 const endpoints=[
 ['GET','Health','/health','Reports the configured source. Use Courses to verify a database read.'],
 ['GET','Courses','/courses','List Bergen County 18-hole courses. Use a returned id in Course details.'],
+['GET','Playable courses','/courses/catalog','List playable courses with complete tee scorecards, including pars and yards in hole order.'],
 ['GET','Course details','/courses/{courseId}','Get the address and contact details for one course.'],
 ['GET','Tee boxes','/courses/{courseId}/tees','Compare total yards, pars, ratings and slopes. Missing ratings are null.'],
 ['GET','Scorecard','/courses/{courseId}/scorecard','Leave tee blank for all tees. The pars and yards arrays start at hole 1.','tee'],

@@ -66,15 +66,27 @@ test('Rockleigh uses Red and White nines and tee-specific pars', async () => {
   }
 })
 
-test('API explorer includes the ten routes and prevents external connections', async () => {
+test('API explorer includes all eleven routes and prevents external connections', async () => {
   const res = await app.request('/docs')
   assert.equal(res.status, 200)
   assert.match(res.headers.get('content-security-policy')!, /connect-src 'self'/)
   const html = await res.text()
-  assert.equal(html.match(/\['(GET|POST|PUT)',/g)?.length, 10)
+  assert.equal(html.match(/\['(GET|POST|PUT)',/g)?.length, 11)
   assert.match(html, /Sign in with Clerk/)
   assert.match(html, /session.getToken/)
   assert.doesNotMatch(html, /Session JWT only/)
   assert.ok(html.includes('/rounds/{roundId}/finish'))
   assert.ok(html.includes('/rounds/{roundId}/holes/{number}'))
+})
+
+test('playable catalog includes complete scorecards and skips layouts without tees', async () => {
+  const response = await app.request('/api/courses/catalog')
+  assert.equal(response.status, 200)
+  const rows = await response.json() as { id: string; name: string; tees: unknown[] }[]
+  assert.deepEqual(rows.map(row => row.id), ['overpeck', 'rockleigh-red-white'])
+  for (const row of rows) {
+    const card = await app.request('/api/courses/' + row.id + '/scorecard')
+    assert.deepEqual(row.tees, (await card.json() as { tees: unknown[] }).tees)
+    assert.ok(row.name)
+  }
 })
