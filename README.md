@@ -58,13 +58,15 @@ Use the latest returned versions. Shot edits change the full version and use per
 
 The shared TypeScript client lives in client/golf.ts. Run `sh client/sync.sh ../web ../mobile` to copy it to both checkouts. Prefix with `CHECK=1` to verify the copies without changing them. Each app supplies its own authentication and transport.
 
-### Compatibility
+### Retiring legacy writes
 
-Existing installations can continue using the compact history query, server-created IDs, per-hole PUT, finish PUT and unversioned delete. Retire those paths only after supported builds have migrated.
+The default rollout keeps older clients working. Authenticated compatibility requests emit a fixed `golf.legacy` operation label without account IDs, round IDs or payloads. The labels are `create`, `hole`, `finish`, `unconditional-delete`, `bag` and `compact-history`. They count requests, including failed attempts.
 
-1. POST /api/rounds with {"courseId":"overpeck","color":"white","playedOn":"2026-06-01"}. Keep the returned id.
-2. PUT /api/rounds/{id}/holes/1 with a full replacement for that hole.
-3. GET /api/rounds/{id} for ordered scores and summary. GET /api/rounds lists the latest 50 by creation time. Pass ?before=<returned before> for older rounds.
+After supported builds have migrated, check logs for old writes and test `GOLF_REQUIRE_VERSIONS=true` in preview before enabling it in production. The switch returns HTTP 410 for POST round creation, hole PUT and finish PUT. Round DELETE without If-Match and legacy bag writes without expected return HTTP 428. Account-bound bag requests still require expected in both modes. The read-only compact history query remains available.
+
+Unset the variable and redeploy to restore compatibility. No database migration is needed.
+
+### Score fields
 
 Example hole
 ```json
@@ -127,4 +129,4 @@ A manually interpolated mark includes estimated=true. Treat its location and tim
 
 Shared authentication for bags and rounds accepts a verified Clerk session without azp when Origin is absent and X-Golf-Account matches the signed subject. This header guards account switches. Ownership always comes from the JWT. Present authorized parties follow existing checks.
 
-GET /api/bag returns clubs. Requests with X-Golf-Account also receive exists. Both current clients send a PUT that includes clubs and expected (the previously fetched club array, or null for a missing row). A 409 means the bag changed and the client should reload before resolving conflicts. Older unguarded writes remain compatible for callers without the account header. No migration is required.
+GET /api/bag returns clubs. Requests with X-Golf-Account also receive exists. Both current clients send a PUT that includes clubs and expected (the previously fetched club array, or null for a missing row). A 409 means the bag changed and the client should reload before resolving conflicts. The default compatibility mode still accepts older writes without the account header. No migration is required.
