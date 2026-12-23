@@ -60,10 +60,10 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
     const read = async (jwt: string) => (await app.request('/api/bag', {
       headers: { Authorization: 'Bearer ' + jwt },
     })).json()
-    const write = (rows: typeof clubs) => app.request('/api/bag', {
+    const write = (rows: typeof clubs, expected: typeof clubs) => app.request('/api/bag', {
       method: 'PUT',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clubs: rows }),
+      body: JSON.stringify({ clubs: rows, expected }),
     })
     const headers = {
       Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'X-Golf-Account': owner,
@@ -78,23 +78,23 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
       assert.equal((await syncWrite(null, [])).status, 409)
       assert.equal((await syncWrite(clubs, [])).status, 200)
       assert.deepEqual(await syncRead(), { clubs: [], exists: true })
-      assert.equal((await write(clubs)).status, 200)
+      assert.equal((await write(clubs, [])).status, 200)
       assert.equal((await syncWrite([], [])).status, 409)
       assert.deepEqual(await syncRead(), { clubs, exists: true })
-      assert.equal((await write([...clubs, ...clubs])).status, 400)
-      assert.deepEqual(await read(token), { clubs })
-      assert.deepEqual(await read(await sign('user_' + crypto.randomUUID())), { clubs: [] })
-      assert.equal((await write([])).status, 200)
-      assert.deepEqual(await read(token), { clubs: [] })
+      assert.equal((await write([...clubs, ...clubs], clubs)).status, 400)
+      assert.deepEqual(await read(token), { clubs, exists: true })
+      assert.deepEqual(await read(await sign('user_' + crypto.randomUUID())), { clubs: [], exists: false })
+      assert.equal((await write([], clubs)).status, 200)
+      assert.deepEqual(await read(token), { clubs: [], exists: true })
     } finally {
       await db.bag.deleteMany({ where: { owner } })
     }
   })
-  await t.test('strict mode rejects legacy writes and keeps versioned clients working', async () => {
+  await t.test('retired routes and missing preconditions cannot mutate data', async () => {
     const { rounds } = await import('./routes/rounds.js')
     const { bag } = await import('./routes/bag.js')
-    const strict = rounds(db, true)
-    const bags = bag(db, true)
+    const strict = rounds(db)
+    const bags = bag(db)
     const id = newRoundId(() => crypto.randomUUID())
     const path = '/' + id
     const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
@@ -103,14 +103,14 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
     const input = { courseId: 'overpeck', color: 'white', playedOn: '2026-06-02' }
     try {
       assert.equal((await strict.request('/', { method: 'POST' })).status, 401)
-      assert.equal((await write('/', 'POST', input)).status, 410)
+      assert.equal((await write('/', 'POST', input)).status, 404)
       const created = await write(path, 'PUT', {
         ...input, expected: null, scores: [], tracks: [], finished: false,
       })
       assert.equal(created.status, 200)
       const initial = await created.json()
-      assert.equal((await write(path + '/finish', 'PUT')).status, 410)
-      assert.equal((await write(path + '/holes/1', 'PUT', { strokes: 4 })).status, 410)
+      assert.equal((await write(path + '/finish', 'PUT')).status, 404)
+      assert.equal((await write(path + '/holes/1', 'PUT', { strokes: 4 })).status, 404)
       assert.equal((await write(path, 'DELETE')).status, 428)
       const updated = await write(path, 'PATCH', {
         expected: initial.scoreVersion, change: { number: 1, score: { strokes: 4 } },
@@ -123,7 +123,7 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
       assert.equal(removed.status, 204)
       const save = (body: unknown) =>
         bags.request('/', { method: 'PUT', headers, body: JSON.stringify(body) })
-      assert.equal((await save({ clubs: [] })).status, 428)
+      assert.equal((await save({ clubs: [] })).status, 400)
       assert.equal((await save({ clubs: [], expected: null })).status, 200)
     } finally {
       await db.round.deleteMany({ where: { owner, id } })
@@ -161,7 +161,7 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
       assert.notEqual(current.version, initial.version)
       assert.equal((await request(path,'PUT',{...input, expected: initial.version})).status,409)
       assert.equal((await rounds.patch(id,current.scoreVersion,{finished:true})).status,200)
-      assert.equal((await (await request(path+'?sync=1')).json()).data.finished,true)
+      assert.equal((await (await request(path)).json()).data.finished,true)
       assert.equal((await rounds.remove(id,current.version)).status,409)
       const latest=await (await rounds.get(id)).json()
       assert.equal((await rounds.remove(id,latest.version)).status,204)
@@ -183,7 +183,7 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
     }
     const put = (expected: string | null, changes = {}, auth = token) =>
       request(path, 'PUT', { ...data, ...changes, expected }, auth)
-    const fetch = async () => (await request(path + '?sync=1')).json()
+    const fetch = async () => (await request(path)).json()
     try {
       assert.equal((await put(null, { tracks: [{ number: 19, marks: [mark] }] })).status, 400)
       assert.equal((await put(null, { scores: [{ number: 3, score: { strokes: 4, drive: 'hit' } }] })).status, 400)
@@ -197,15 +197,16 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
       assert.equal(initial.tee.pars.length, 18)
       assert.equal(initial.data.scores[0].score.chips, 0)
       assert.equal(initial.data.tracks[0].marks[0].club.id, mark.club.id)
-      assert.equal((await request(path + '?sync=1', 'GET', undefined, other)).status, 404)
+      assert.equal((await request(path, 'GET', undefined, other)).status, 404)
       assert.equal((await put(initial.version, {}, other)).status, 409)
       const page = await (await request('?sync=1')).json()
-      assert.deepEqual(page.rounds, [{ id, version: initial.version }])
+      assert.deepEqual(page, await (await request('')).json())
+      assert.equal(page.rounds[0].version, initial.version)
       assert.equal((await (await request(path)).json()).scores[0].girMiss, 'long')
       const shots = path + '/holes/1/shots'
       const saved = await (await request(shots)).json()
       assert.equal(saved.revision, 1)
-      assert.equal((await request(path + '/holes/2', 'PUT', { strokes: 4 })).status, 200)
+      assert.equal((await request(path, 'PATCH', { expected: initial.scoreVersion, change: { number: 2, score: { strokes: 4 } } })).status, 200)
       assert.equal((await put(initial.version)).status, 409)
       const afterScore = await fetch()
       assert.equal((await request(shots, 'PUT', { revision: 1, marks: [] })).status, 200)
@@ -232,12 +233,13 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
       await db.round.deleteMany({ where: { owner, id } })
     }
   })
-  const created = await request('', 'POST', {
+  const created = await request('/' + crypto.randomUUID(), 'PUT', {
+    expected: null, scores: [], tracks: [], finished: false,
     courseId: 'rockleigh-red-white',
     color: 'white',
     playedOn: '2026-06-01',
   })
-  assert.equal(created.status, 201)
+  assert.equal(created.status, 200)
   const { id } = await created.json()
   await t.test('private shot tracking, corrections and stale edits', async () => {
     const path = '/' + id + '/holes/1/shots'
@@ -263,7 +265,12 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
     await db.round.deleteMany({ where: { id, owner } })
     await db.$disconnect()
   })
-  const path = '/' + id + '/holes/17'
+  const path = '/' + id
+  async function patch(change: unknown, jwt = token) {
+    const { scoreVersion } = await (await request(path)).json()
+    return request(path, 'PATCH', { expected: scoreVersion, change }, jwt)
+  }
+  const saveHole = (score: unknown, number = 17, jwt = token) => patch({ number, score }, jwt)
   const data = {
     strokes: 6,
     drive: 'left',
@@ -274,22 +281,21 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
     gir: false,
     girMiss: "short",
   }
-  assert.equal((await request(path, 'PUT', data, other)).status, 404)
+  assert.equal((await saveHole(data, 17, other)).status, 404)
   assert.equal((await request('/' + id, 'GET', undefined, other)).status, 404)
-  assert.equal((await request(path, 'PUT', { ...data, strokes: 4 })).status, 400)
-  assert.equal((await request(path, 'PUT', data)).status, 200)
-  const edited = await (await request(path, 'PUT', { ...data, drive: 'hit' })).json()
+  assert.equal((await saveHole({ ...data, strokes: 4 })).status, 400)
+  assert.equal((await saveHole(data)).status, 200)
+  const edited = await (await saveHole({ ...data, drive: 'hit' })).json()
   assert.equal(edited.scores[0].girMiss, "short")
-  assert.equal((await request(path, "PUT", { ...data, gir: true })).status, 400)
-  const cleared = await (await request(path, "PUT", { ...data, drive: "hit", girMiss: undefined })).json()
+  assert.equal((await saveHole({ ...data, gir: true })).status, 400)
+  const cleared = await (await saveHole({ ...data, drive: "hit", girMiss: undefined })).json()
   assert.equal(cleared.scores[0].girMiss, null)
   assert.equal(edited.summary.par, 5)
   assert.equal(edited.summary.strokes, 6)
   assert.equal(edited.summary.drivingAccuracy.percent, 100)
   assert.equal(edited.summary.greensideBunkerShots.total, 1)
-  const par3 = '/' + id + '/holes/4'
-  assert.equal((await request(par3, 'PUT', data)).status, 400)
-  assert.equal((await request(par3, 'PUT', { strokes: 3, gir: true })).status, 200)
+  assert.equal((await saveHole(data, 4)).status, 400)
+  assert.equal((await saveHole({ strokes: 3, gir: true }, 4)).status, 200)
   const read = await request('/' + id)
   assert.match(read.headers.get('Cache-Control')!, /no-store/)
   const { scores, summary } = await read.json()
@@ -298,22 +304,24 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
   assert.equal(summary.gir.percent, 50)
   assert.deepEqual(summary.putts, { holes: 1, total: 2 })
   assert.equal(summary.drivingAccuracy.attempts, 1)
-  const finish = '/' + id + '/finish'
-  assert.equal((await request(finish, 'PUT', undefined, other)).status, 404)
+  assert.equal((await patch({ finished: true }, other)).status, 404)
   assert.equal((await (await request('/' + id)).json()).finished, false)
-  assert.equal((await request(finish, 'PUT')).status, 200)
-  assert.equal((await request(finish, 'PUT')).status, 200)
+  assert.equal((await patch({ finished: true })).status, 200)
+  assert.equal((await patch({ finished: true })).status, 200)
   const history = (await (await request('')).json()).rounds[0]
   assert.equal(history.id, id)
   assert.equal(history.finished, true)
   assert.equal(history.summary.holesPlayed, 2)
   assert.equal((await (await request('/' + id)).json()).finished, true)
   assert.equal((await request('/' + id, 'DELETE', undefined, 'bad')).status, 401)
-  assert.equal((await request('/' + id, 'DELETE', undefined, other)).status, 404)
+  const remove = (jwt = token) => app.request('/api/rounds/' + id, {
+    method: 'DELETE', headers: { Authorization: 'Bearer ' + jwt, 'If-Match': '"' + history.version + '"' },
+  })
+  assert.equal((await remove(other)).status, 204)
   assert.equal(await db.score.count({ where: { roundId: id } }), 2)
-  assert.equal((await request('/' + id, 'DELETE')).status, 204)
+  assert.equal((await remove()).status, 204)
   assert.equal(await db.score.count({ where: { roundId: id } }), 0)
   assert.equal(await db.round.count({ where: { id } }), 0)
-  assert.equal((await request('/' + id, 'DELETE')).status, 404)
+  assert.equal((await remove()).status, 204)
   assert.equal((await request('/' + id)).status, 404)
 })

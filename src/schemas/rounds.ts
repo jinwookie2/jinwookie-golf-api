@@ -1,13 +1,13 @@
 import { marks } from './shots.js'
 import { z } from 'zod'
 
-export const start = z.strictObject({
+const start = z.strictObject({
   courseId: z.string().min(1).max(100),
   color: z.string().min(1).max(30).toLowerCase(),
   playedOn: z.iso.date(),
 })
 const count = z.int().min(0).max(99).nullish().default(null)
-export const score = z
+const score = z
   .strictObject({
     strokes: z.int().min(1).max(99),
     drive: z.enum(['hit', 'left', 'right', 'short', 'long', 'miss']).nullish().default(null),
@@ -37,7 +37,7 @@ export const snapshot = start.extend({
   tracks: z.array(z.strictObject({ number, marks })).max(18).refine(holes),
 })
 
-export const change = z.union([
+const change = z.union([
   z.strictObject({ number, score }),
   z.strictObject({ finished: z.literal(true) }),
 ])

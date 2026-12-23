@@ -13,7 +13,7 @@ const club = z.strictObject({
 })
 
 export const bagInput = z.strictObject({
-  expected: z.array(club).nullable().optional(),
+  expected: z.array(club).nullable(),
   clubs: z
     .array(club)
     .refine((rows) => new Set(rows.map((c) => c.id)).size === rows.length)
