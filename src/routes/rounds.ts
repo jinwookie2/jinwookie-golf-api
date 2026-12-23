@@ -3,7 +3,6 @@ import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
 import { requireAuth } from '../middleware/auth.js'
 import type { PrismaClient } from '@prisma/client'
-import { legacyRounds, legacyRequest } from './legacy.js'
 import { shotTrack } from '../services/shots.js'
 import {
   listRounds,
@@ -14,14 +13,14 @@ import {
 } from '../services/rounds.js'
 
 const origin = process.env.GOLF_WEB_ORIGIN || 'https://jinwookie-golf-web.vercel.app'
-export function rounds(db: PrismaClient | null, requireVersions = false) {
+export function rounds(db: PrismaClient | null) {
   const api = new Hono()
     .use(
       '*',
       cors({
         origin,
         allowHeaders: ['Authorization', 'Content-Type', 'If-Match'],
-        allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+        allowMethods: ['GET', 'PUT', 'PATCH', 'DELETE'],
       }),
     )
     .use('*', requireAuth)
@@ -41,8 +40,6 @@ export function rounds(db: PrismaClient | null, requireVersions = false) {
     return c.json(result)
   })
   api.use('*', bodyLimit({ maxSize: 8192 }))
-  // Mount after authentication, database availability and the small body limit.
-  api.route('/', legacyRounds(db!, requireVersions))
   const trackPath = '/:id/holes/:number/shots'
   api.on(['GET', 'PUT'], trackPath, async (c) => {
     const number = Number(c.req.param('number'))
@@ -62,12 +59,6 @@ export function rounds(db: PrismaClient | null, requireVersions = false) {
   })
   api.get('/', async (c) => {
     const page = await listRounds(db!, c.var.userId, c.req.query('before'))
-    // Compatibility projection for installed clients using the original index.
-    if (c.req.query('sync') === '1') {
-      legacyRequest('compact-history')
-      const rounds = page.rounds.map(({ id, version }) => ({ id, version }))
-      return c.json({ rounds, before: page.before })
-    }
     return c.json(page)
   })
   api.patch('/:id', async (c) => {
@@ -82,12 +73,8 @@ export function rounds(db: PrismaClient | null, requireVersions = false) {
   })
   api.delete('/:id', async (c) => {
     const expected = c.req.header('If-Match')
-    if (expected === undefined) {
-      legacyRequest('unconditional-delete')
-      if (requireVersions) return c.json({ error: 'If-Match required' }, 428)
-    }
+    if (expected === undefined) return c.json({ error: 'If-Match required' }, 428)
     const status = await deleteRound(db!, c.var.userId, c.req.param('id'), expected)
-    if (status === 404) return c.json({ error: 'Round not found' }, 404)
     if (status === 409) return c.json({ error: 'Round changed' }, 409)
     return c.body(null, 204)
   })

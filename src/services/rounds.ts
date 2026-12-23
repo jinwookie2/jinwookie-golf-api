@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Prisma, PrismaClient, Score } from '@prisma/client'
-import type { z } from 'zod'
-import { start, snapshot, patch, change, roundId } from '../schemas/rounds.js'
+import { snapshot, patch, roundId } from '../schemas/rounds.js'
 import { marks } from '../schemas/shots.js'
 
 export function summarize(scores: Score[]) {
@@ -141,13 +140,11 @@ async function lockRound(tx: DB, owner: string, id: string) {
   return rows.length === 1
 }
 
-export async function deleteRound(db: PrismaClient, owner: string, id: string, expected?: string) {
+export async function deleteRound(db: PrismaClient, owner: string, id: string, expected: string) {
   return db.$transaction(async (tx) => {
-    if (!(await lockRound(tx, owner, id))) return expected === undefined ? 404 : 204
-    if (expected !== undefined) {
-      const row = await tx.round.findFirstOrThrow({ where: { owner, id }, select })
-      if (expected !== '"' + version(row) + '"') return 409
-    }
+    if (!(await lockRound(tx, owner, id))) return 204
+    const row = await tx.round.findFirstOrThrow({ where: { owner, id }, select })
+    if (expected !== '"' + version(row) + '"') return 409
     await tx.round.delete({ where: { owner, id } })
     return 204
   })
@@ -238,23 +235,13 @@ export async function saveRound(db: PrismaClient, owner: string, id: string, bod
 export async function patchRound(db: PrismaClient, owner: string, id: string, body: unknown) {
   const input = patch.safeParse(body)
   if (!input.success) return { status: 400, error: 'Invalid round change' } as const
-  return editScorecard(db, owner, id, input.data.change, input.data.expected)
-}
-
-// Older hole and finish routes omit the precondition but take the same lock.
-export async function editScorecard(
-  db: PrismaClient,
-  owner: string,
-  id: string,
-  edit: z.infer<typeof change>,
-  expected?: string,
-) {
+  const { change: edit, expected } = input.data
   try {
     return await db.$transaction(async (tx) => {
       if (!(await lockRound(tx, owner, id))) throw new RoundError(404, 'Round not found')
       const current = await read(tx, owner, id)
       if (!current) throw new RoundError(404, 'Round not found')
-      if (expected !== undefined && current.scoreVersion !== expected)
+      if (current.scoreVersion !== expected)
         throw new RoundError(409, 'Scorecard changed')
       if ('finished' in edit) {
         await tx.round.update({ where: { owner, id }, data: { finished: true } })
@@ -275,17 +262,4 @@ export async function editScorecard(
     if (error instanceof RoundError) return { status: error.status, error: error.message }
     throw error
   }
-}
-
-// Compatibility for callers that rely on server-generated, time-ordered IDs.
-export async function createRound(db: PrismaClient, owner: string, input: z.infer<typeof start>) {
-  const { courseId, color, playedOn } = input
-  const tee = await db.tee.findUnique({ where: { courseId_color: { courseId, color } } })
-  if (!tee) return null
-  const { tracks, ...fields } = select
-  const row = await db.round.create({
-    data: { owner, courseId, color, playedOn: new Date(playedOn) },
-    select: fields,
-  })
-  return { ...row, summary: summarize([]) }
 }

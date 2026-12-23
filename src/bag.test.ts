@@ -12,10 +12,10 @@ test('bag accepts empty and large bags and rejects invalid updates', () => {
   const rows = Array.from({ length: 100 }, (_, i) => ({
     id: crypto.randomUUID(), name: 'Club ' + i, carry: null, loft: null,
   }))
-  const valid = (clubs: unknown[]) => bagInput.safeParse({ clubs }).success
+  const valid = (clubs: unknown[]) => bagInput.safeParse({ clubs, expected: null }).success
   assert.ok(valid([]) && valid(rows))
   assert.ok(valid([{ ...rows[0], loft: 10.5, carry: 220 }]))
   for (const change of [{ name: ' club 1 ' }, { id: rows[1].id }, { loft: 91 }, { carry: -1 }, { name: ' ' }])
     assert.ok(!valid([{ ...rows[0], ...change }, rows[1]]))
-  assert.ok(!bagInput.safeParse({ clubs: [], owner: 'other' }).success)
+  assert.ok(!bagInput.safeParse({ clubs: [], expected: null, owner: 'other' }).success)
 })

@@ -5,7 +5,7 @@ Open `/docs` on your API deployment to run requests against that deployment. Sel
 Production base URL `https://jinwookie-golf-api.vercel.app/api`  
 Local base URL `http://127.0.0.1:3000/api`
 
-Append the paths below to the base URL. Send JSON with `Content-Type: application/json`. Successful responses are JSON.
+Append the paths below to the base URL. Send JSON with `Content-Type: application/json`. Successful responses are JSON except for HTTP 204.
 
 | Method and path | Access | Success |
 | --- | --- | --- |
@@ -14,8 +14,12 @@ Append the paths below to the base URL. Send JSON with `Content-Type: applicatio
 | [GET /courses/{courseId}](https://jinwookie-golf-api.vercel.app/api/courses/overpeck) | Public | 200 · one course |
 | [GET /courses/{courseId}/tees](https://jinwookie-golf-api.vercel.app/api/courses/overpeck/tees) | Public | 200 · tee array |
 | [GET /courses/{courseId}/scorecard](https://jinwookie-golf-api.vercel.app/api/courses/overpeck/scorecard?tee=white) | Public | 200 · holes and tees, optional `?tee=white` |
-| POST /rounds | Clerk | 201 · new round |
-| PUT /rounds/{roundId}/holes/{number} | Clerk | 200 · saved scores and summary |
+| GET /courses/catalog | Public | 200 · playable courses with tees |
+| PUT /rounds/{roundId} | Clerk | 200 · create or replace a round |
+| PATCH /rounds/{roundId} | Clerk | 200 · edit a score or finish a round |
+| DELETE /rounds/{roundId} | Clerk | 204 · conditional deletion |
+| GET or PUT /rounds/{roundId}/holes/{number}/shots | Clerk | 200 · shot track with revision |
+| GET or PUT /bag | Clerk | 200 · club list |
 | GET /rounds/{roundId} | Clerk | 200 · one round with scores |
 | GET /rounds | Clerk | 200 · round summaries, optional `?before=…` |
 
@@ -119,21 +123,23 @@ For every /rounds request, send `Authorization: Bearer <Clerk session JWT>`. Obt
 
 ### 1. Start a round
 
-POST /rounds requires all three fields. Use the tee color from /tees and the calendar date played in YYYY-MM-DD format. Each POST creates a new round.
+Generate a time-ordered UUID once and reuse it when retrying. Send PUT /rounds/{roundId} with the tee color and calendar date played.
 
 ```json
-{"courseId":"overpeck","color":"white","playedOn":"2026-06-01"}
+{"courseId":"overpeck","color":"white","playedOn":"2026-06-01","expected":null,"finished":false,"scores":[],"tracks":[]}
 ```
 
-The 201 response has the round detail shape below with an empty scores array and zero holes played. Save its `id` as `roundId`.
+The 200 response includes the round ID, version and scoreVersion. Use version for whole-round replacements and deletes. Use scoreVersion for scorecard edits.
 
 ### 2. Save or edit a hole
 
-PUT /rounds/{roundId}/holes/1 saves hole 1. Use an integer from 1 through 18. Save in any order. **Each PUT replaces that hole's stats.** Send every field you want to retain. Omitted optional fields become null. Zero and false count as tracked values. Extra fields are rejected.
+Send PATCH /rounds/{roundId} with the latest scoreVersion in expected. Each change replaces one hole’s score. Choose a hole from 1 through 18 and include all stats to retain. Omitted stats become null. Zero and false count as tracked values.
 
 ```json
-{"strokes":6,"putts":2,"drive":"right","gir":false,"chips":1,"greensideBunkerShots":0,"penalties":1}
+{"expected":"<scoreVersion>","change":{"number":1,"score":{"strokes":6,"putts":2,"drive":"right","gir":false,"chips":1,"greensideBunkerShots":0,"penalties":1}}}
 ```
+
+To finish, send the same PATCH with `{"finished":true}` as change. Use the new scoreVersion returned after the last hole edit.
 
 | Field | Input | Meaning |
 | --- | --- | --- |
@@ -152,7 +158,7 @@ The 200 response contains the `scores` and `summary` properties shown below for 
 
 ### 3. Resume a round
 
-GET /rounds/{roundId} returns all saved holes in numerical order. Treat playedOn as a calendar date even though the API serializes it at UTC midnight.
+GET /rounds/{roundId} returns all saved holes in numerical order. Treat playedOn as a calendar date even though the API serializes it at UTC midnight. The example below shows selected fields.
 
 ```json
 {
@@ -213,7 +219,7 @@ Only saved holes contribute to strokes, par and toPar. Each count reports the nu
 
 ### 4. Browse history
 
-GET /rounds returns `{"rounds":[],"before":null}` for a new player. Each entry contains id, courseId, color, playedOn and summary. Pages contain up to 50 rounds in descending ID order, independent of playedOn. For another page, pass the returned cursor as `GET /rounds?before={cursor}`. Stop when before is null.
+GET /rounds returns `{"rounds":[],"before":null}` for a new player. Each entry contains id, courseId, color, playedOn, finished, version and summary. Pages contain up to 50 rounds in descending ID order, independent of playedOn. For another page, pass the returned cursor as `GET /rounds?before={cursor}`. Stop when before is null.
 
 ## Errors
 
@@ -224,29 +230,29 @@ Check the HTTP status first. Application errors typically return JSON such as `{
 | 400 | Check the date, hole number, field names, score counts and drive eligibility. |
 | 401 | Sign in or refresh the Clerk session and check the authorized origin. |
 | 404 | Check the course, tee, scorecard, round or hole. Other players' rounds also return 404. |
-| 413 | Reduce the request body to 8 KiB or less. |
+| 409 | Reload the resource and reconcile conflicting edits. |
+| 413 | Limit full round uploads to 512 KiB, bag writes to 1 MiB and other round requests to 8 KiB. |
+| 428 | Include the quoted version in If-Match when deleting a round. |
 | 503 | Configure DATABASE_URL for private scoring. |
 
 ### DELETE /api/rounds/{id}
 
-Requires the owner's Clerk session. Permanently deletes the round and every associated hole score. Clients should confirm before sending this request. Returns 204 with no body on success, 401 for an invalid session, or 404 for a missing round or one belonging to another user.
+Confirm deletion first. Send the quoted version in If-Match. The operation removes the round, scores and shot tracks. A stale version returns 409. Success and a missing round for this owner both return 204.
 
 ## My Bag
 
-GET /api/bag returns the signed-in golfer's bag (initially {"clubs":[]}).
-PUT /api/bag replaces it and returns the same shape. Use the same Bearer
-session as rounds. Send any number of clubs with unique UUID ids and unique names
-(1–40 characters). Carry is whole yards (1–600), loft is degrees (0–90).
-Use null for unknown values. Preserve ids across edits.
+GET /api/bag returns clubs and exists. Send PUT /api/bag with expected set to the previously read clubs array or null when exists is false. The response contains the saved clubs. Missing expected returns 400. Stale data returns 409.
 
-    {"clubs":[{"id":"ed6f1479-9c1a-48d7-9084-ecaa57515287","name":"Driver","carry":235,"loft":10.5}]}
+Use unique UUIDs and unique names (1–40 characters). Carry is whole yards (1–600), loft is degrees (0–90). Use null for unknown values. Preserve IDs across edits.
+
+    {"expected":null,"clubs":[{"id":"ed6f1479-9c1a-48d7-9084-ecaa57515287","name":"Driver","carry":235,"loft":10.5}]}
 
 ## Offline round sync
 
-Web requests keep their existing shapes. Sync clients send the same Clerk bearer token and an `X-Golf-Account` header matching the current session. The server uses the signed subject for ownership.
+Use a Clerk bearer token. If supplied, X-Golf-Account must match the signed subject. The API uses the signed subject for ownership.
 
-- `GET /rounds?sync=1` returns up to 50 `{id, version}` pairs in `rounds`, plus the next `before` cursor or null. Use this index to avoid reloading unchanged locations.
-- `GET /rounds/{id}?sync=1` returns `{id, version, course, tee, data}`. The tee contains color, yards and pars. The opaque version changes when scores, shot revisions or completion change.
+- `GET /rounds` returns up to 50 summaries with IDs and versions plus the next before cursor. Compare versions to avoid downloading unchanged rounds.
+- `GET /rounds/{id}` includes version, scoreVersion, course, tee and data. Full versions change with shot revisions, scores or completion. Shot edits leave scoreVersion unchanged.
 - `PUT /rounds/{id}` accepts the full data object plus `expected`. Create with a persistent client UUID and null expected version. Update with the last version read. Scores and tracks are sorted by ascending hole number with no duplicates. An omitted hole in either array clears that score or track. A finished round can receive corrections but cannot reopen. Walks and steps are never accepted. The request limit is 512 KiB. Success returns the same shape as the sync detail read.
 - `DELETE /rounds/{id}` with `If-Match: "<version>"` removes the round only if it still matches. Repeating a successful conditional delete returns 204.
 - A 409 means the client must fetch the current version and compare before retrying. If a response was lost, matching data confirms the write. Keep the local copy for user review when both changed.

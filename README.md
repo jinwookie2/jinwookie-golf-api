@@ -6,7 +6,7 @@ The web and mobile clients share this Node 24, TypeScript, Hono and Prisma API. 
 
 | Directory | Responsibility |
 | --- | --- |
-| `src/routes/` | HTTP paths, request limits, status codes and compatibility routes |
+| `src/routes/` | HTTP paths, request limits, and status codes |
 | `src/services/` | Course queries, scorecards, shot distances, bag updates and round transactions |
 | `src/schemas/` | Zod schemas for bag, score, round and shot payloads |
 | `src/middleware/` | Clerk session verification and account checks |
@@ -66,14 +66,6 @@ Use the latest returned versions. Shot edits change the full version and use per
 
 The shared TypeScript client lives in client/golf.ts. Run `sh client/sync.sh ../web ../mobile` to copy it to both checkouts. Prefix with `CHECK=1` to verify the copies without changing them. Each app supplies its own authentication and transport.
 
-### Retiring legacy writes
-
-The default rollout keeps older clients working. Authenticated compatibility requests emit a fixed `golf.legacy` operation label without account IDs, round IDs or payloads. The labels are `create`, `hole`, `finish`, `unconditional-delete`, `bag` and `compact-history`. They count requests, including failed attempts.
-
-After supported builds have migrated, check logs for old writes and test `GOLF_REQUIRE_VERSIONS=true` in preview before enabling it in production. The switch returns HTTP 410 for POST round creation, hole PUT and finish PUT. Round DELETE without If-Match and legacy bag writes without expected return HTTP 428. Account-bound bag requests still require expected in both modes. The read-only compact history query remains available.
-
-Unset the variable and redeploy to restore compatibility. No database migration is needed.
-
 ### Score fields
 
 Example hole
@@ -81,7 +73,7 @@ Example hole
 {"strokes":6,"putts":2,"drive":"right","gir":false,"chips":1,"greensideBunkerShots":0,"penalties":1}
 ```
 
-Strokes include penalty strokes. The other counts are separate, non-overlapping components. All stats except strokes are optional. Omitting a stat on PUT clears it. Enter zero to record none. Drive accepts hit, left, right, short, long or miss on par 4 and longer holes. Omit it on par 3s. Record GIR explicitly. Only reported outcomes count toward each percentage. Totals include tracked holes only and report their count. Save in any order and resume partial rounds. Par uses the selected tee at first save.
+Strokes include penalty strokes. The other counts are separate, non-overlapping components. All stats except strokes are optional. Omitting a stat when replacing a score clears it. Enter zero to record none. Drive accepts hit, left, right, short, long or miss on par 4 and longer holes. Omit it on par 3s. Record GIR explicitly. Only reported outcomes count toward each percentage. Totals include tracked holes only and report their count. Save in any order and resume partial rounds. Par uses the selected tee at first save.
 
 For the signed session integration test set TEST_DATABASE_URL to a migrated, seeded disposable PostgreSQL database on 127.0.0.1 and run npm test. The test creates and cleans up its own round.
 
@@ -108,7 +100,7 @@ Use `requireAuth` from `src/middleware/auth.ts` on an individual route or a priv
 
 ```ts
 import { Hono } from 'hono'
-import { requireAuth } from './auth.js'
+import { requireAuth } from './middleware/auth.js'
 
 const app = new Hono()
 app.get('/me', requireAuth, c => c.json({ id: c.var.userId }))
@@ -137,4 +129,4 @@ A manually interpolated mark includes estimated=true. Treat its location and tim
 
 Shared authentication for bags and rounds accepts a verified Clerk session without azp when Origin is absent and X-Golf-Account matches the signed subject. This header guards account switches. Ownership always comes from the JWT. Present authorized parties follow existing checks.
 
-GET /api/bag returns clubs. Requests with X-Golf-Account also receive exists. Both current clients send a PUT that includes clubs and expected (the previously fetched club array, or null for a missing row). A 409 means the bag changed and the client should reload before resolving conflicts. The default compatibility mode still accepts older writes without the account header. No migration is required.
+GET /api/bag returns clubs and exists. PUT requires clubs and expected. Send the previously fetched club array when exists is true, including an empty array. Send null for a missing bag. On HTTP 409 reload the bag and reconcile before retrying.

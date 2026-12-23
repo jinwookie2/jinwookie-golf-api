@@ -7,10 +7,6 @@ export async function readBag(db: PrismaClient, owner: string) {
 }
 
 export async function saveBag(db: PrismaClient, owner: string, { clubs, expected }: BagInput) {
-  if (expected === undefined) {
-    await db.bag.upsert({ where: { owner }, create: { owner, clubs }, update: { clubs } })
-    return true
-  }
   // Compare and write atomically, including a race to create the first bag.
   const result =
     expected === null
