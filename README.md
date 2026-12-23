@@ -42,6 +42,26 @@ Rockleigh strokeIndex is calculated using twice the printed nineStrokeIndex minu
 
 Send Authorization: Bearer <Clerk session JWT> on all /api/rounds requests. The API verifies the Clerk signature, issuer, expiry, session and authorized party. Ownership comes from sub. The defaults use the current web deployment and its public Clerk development issuer. Before public rollout, switch both apps to a production Clerk instance and set CLERK_ISSUER and GOLF_WEB_ORIGIN on the API. Use exact origins without trailing slashes.
 
+### Versioned round requests
+
+Deploy this API before either client. Both clients use the same authenticated resources.
+
+| Request | Contract |
+| --- | --- |
+| GET /api/rounds | History with summary and version. Pass the returned before cursor for the next page. |
+| GET /api/rounds/{id} | Scores, summary, tee, course, full data snapshot, version and scoreVersion. |
+| PUT /api/rounds/{id} | Send the complete data object plus expected. Use null with a new UUID for creation. Reuse the same UUID after a lost response and check the stored round on conflict. Use version for replacement. |
+| PATCH /api/rounds/{id} | Send `{"expected":"<scoreVersion>","change":{"number":1,"score":{"strokes":4}}}` or use `{"finished":true}` as the change. |
+| DELETE /api/rounds/{id} | Send the quoted version in If-Match. Retrying after deletion is safe. |
+
+Use the latest returned versions. Shot edits change the full version and use per-hole revisions. They leave scoreVersion intact. On HTTP 409 reload and reconcile before writing again.
+
+The shared TypeScript client lives in client/golf.ts. Run `sh client/sync.sh ../web ../mobile` to copy it to both checkouts. Prefix with `CHECK=1` to verify the copies without changing them. Each app supplies its own authentication and transport.
+
+### Compatibility
+
+Existing installations can continue using the compact history query, server-created IDs, per-hole PUT, finish PUT and unversioned delete. Retire those paths only after supported builds have migrated.
+
 1. POST /api/rounds with {"courseId":"overpeck","color":"white","playedOn":"2026-06-01"}. Keep the returned id.
 2. PUT /api/rounds/{id}/holes/1 with a full replacement for that hole.
 3. GET /api/rounds/{id} for ordered scores and summary. GET /api/rounds lists the latest 50 by creation time. Pass ?before=<returned before> for older rounds.
@@ -103,8 +123,8 @@ Append a mark at each club tap using the bag ID and name snapshot. A mark closes
 
 A manually interpolated mark includes estimated=true. Treat its location and timestamp as estimates, and both adjacent distances as estimated. Only GPS marks carry measured accuracy. For interpolated marks the client sends a conservative uncertainty based on the original segment length.
 
-### Native bag sync
+### Bag sync
 
 Shared authentication for bags and rounds accepts a verified Clerk session without azp when Origin is absent and X-Golf-Account matches the signed subject. This header guards account switches. Ownership always comes from the JWT. Present authorized parties follow existing checks.
 
-GET /api/bag returns clubs. Requests with X-Golf-Account also receive exists. Native PUT includes clubs and expected (the previously fetched club array, or null for a missing row). A 409 means the bag changed and the client should reload before resolving conflicts. Web PUT remains compatible. No migration is required.
+GET /api/bag returns clubs. Requests with X-Golf-Account also receive exists. Both current clients send a PUT that includes clubs and expected (the previously fetched club array, or null for a missing row). A 409 means the bag changed and the client should reload before resolving conflicts. Older unguarded writes remain compatible for callers without the account header. No migration is required.

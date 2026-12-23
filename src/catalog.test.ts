@@ -66,12 +66,12 @@ test('Rockleigh uses Red and White nines and tee-specific pars', async () => {
   }
 })
 
-test('API explorer includes all eleven routes and prevents external connections', async () => {
+test('API explorer includes all thirteen routes and prevents external connections', async () => {
   const res = await app.request('/docs')
   assert.equal(res.status, 200)
   assert.match(res.headers.get('content-security-policy')!, /connect-src 'self'/)
   const html = await res.text()
-  assert.equal(html.match(/\['(GET|POST|PUT)',/g)?.length, 11)
+  assert.equal(html.match(/\['(GET|POST|PUT|PATCH)',/g)?.length, 13)
   assert.match(html, /Sign in with Clerk/)
   assert.match(html, /session.getToken/)
   assert.doesNotMatch(html, /Session JWT only/)
