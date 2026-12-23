@@ -90,6 +90,46 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
       await db.bag.deleteMany({ where: { owner } })
     }
   })
+  await t.test('strict mode rejects legacy writes and keeps versioned clients working', async () => {
+    const { rounds } = await import('./rounds.js')
+    const { bag } = await import('./bag.js')
+    const strict = rounds(db, true)
+    const bags = bag(db, true)
+    const id = newRoundId(() => crypto.randomUUID())
+    const path = '/' + id
+    const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+    const write = (url: string, method: string, body?: unknown) =>
+      strict.request(url, { method, headers, body: JSON.stringify(body) })
+    const input = { courseId: 'overpeck', color: 'white', playedOn: '2026-06-02' }
+    try {
+      assert.equal((await strict.request('/', { method: 'POST' })).status, 401)
+      assert.equal((await write('/', 'POST', input)).status, 410)
+      const created = await write(path, 'PUT', {
+        ...input, expected: null, scores: [], tracks: [], finished: false,
+      })
+      assert.equal(created.status, 200)
+      const initial = await created.json()
+      assert.equal((await write(path + '/finish', 'PUT')).status, 410)
+      assert.equal((await write(path + '/holes/1', 'PUT', { strokes: 4 })).status, 410)
+      assert.equal((await write(path, 'DELETE')).status, 428)
+      const updated = await write(path, 'PATCH', {
+        expected: initial.scoreVersion, change: { number: 1, score: { strokes: 4 } },
+      })
+      assert.equal(updated.status, 200)
+      const { version } = await updated.json()
+      const removed = await strict.request(path, {
+        method: 'DELETE', headers: { ...headers, 'If-Match': '"' + version + '"' },
+      })
+      assert.equal(removed.status, 204)
+      const save = (body: unknown) =>
+        bags.request('/', { method: 'PUT', headers, body: JSON.stringify(body) })
+      assert.equal((await save({ clubs: [] })).status, 428)
+      assert.equal((await save({ clubs: [], expected: null })).status, 200)
+    } finally {
+      await db.round.deleteMany({ where: { owner, id } })
+      await db.bag.deleteMany({ where: { owner } })
+    }
+  })
   await t.test('shared reads and conditional edits across clients', async () => {
     const id = newRoundId(() => crypto.randomUUID())
     const { rounds } = golfClient(async (url, options) => app.request(url, {

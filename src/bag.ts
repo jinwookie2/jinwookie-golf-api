@@ -1,3 +1,4 @@
+import { legacyRequest } from './legacy.js'
 import type { PrismaClient } from '@prisma/client'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -18,7 +19,7 @@ export const bagInput = z.strictObject({
     .refine(rows => new Set(rows.map(c => c.name.toLowerCase())).size === rows.length),
 })
 
-export function bag(db: PrismaClient | null) {
+export function bag(db: PrismaClient | null, requireVersions = false) {
   const api = new Hono().use('*', requireAuth)
   api.use('*', bodyLimit({ maxSize: 1024 * 1024 }))
   api.get('/', async c => {
@@ -37,6 +38,8 @@ export function bag(db: PrismaClient | null) {
     const { clubs, expected } = input.data
     if (expected === undefined) {
       if (c.req.header('X-Golf-Account')) return c.json({ error: 'Missing bag snapshot' }, 400)
+      legacyRequest('bag')
+      if (requireVersions) return c.json({ error: 'Missing bag snapshot' }, 428)
       await db.bag.upsert({ where: { owner }, create: { owner, clubs }, update: { clubs } })
     } else {
       // Compare and write atomically, including a race to create the first bag.

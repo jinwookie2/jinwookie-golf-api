@@ -3,20 +3,18 @@ import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
 import { requireAuth } from './auth.js'
 import type { PrismaClient } from '@prisma/client'
-import { start, score } from './round-input.js'
+import { legacyRounds, legacyRequest } from './legacy.js'
 import {
   shotTrack,
-  createRound,
   listRounds,
   saveRound,
   readRound,
   deleteRound,
   patchRound,
-  editScorecard,
 } from './services/rounds.js'
 
 const origin = process.env.GOLF_WEB_ORIGIN || 'https://jinwookie-golf-web.vercel.app'
-export function rounds(db: PrismaClient | null) {
+export function rounds(db: PrismaClient | null, requireVersions = false) {
   const api = new Hono()
     .use(
       '*',
@@ -43,6 +41,8 @@ export function rounds(db: PrismaClient | null) {
     return c.json(result)
   })
   api.use('*', bodyLimit({ maxSize: 8192 }))
+  // Mount after authentication, database availability and the small body limit.
+  api.route('/', legacyRounds(db!, requireVersions))
   const trackPath = '/:id/holes/:number/shots'
   api.on(['GET', 'PUT'], trackPath, async (c) => {
     const number = Number(c.req.param('number'))
@@ -60,17 +60,11 @@ export function rounds(db: PrismaClient | null) {
     if ('error' in result) return c.json({ error: result.error }, result.status)
     return c.json(result)
   })
-  api.post('/', async (c) => {
-    const input = start.safeParse(await c.req.json().catch(() => null))
-    if (!input.success)
-      return c.json({ error: 'Expected courseId, color and playedOn (YYYY-MM-DD)' }, 400)
-    const round = await createRound(db!, c.var.userId, input.data)
-    return round ? c.json(round, 201) : c.json({ error: 'Unknown course or tee' }, 404)
-  })
   api.get('/', async (c) => {
     const page = await listRounds(db!, c.var.userId, c.req.query('before'))
     // Compatibility projection for installed clients using the original index.
     if (c.req.query('sync') === '1') {
+      legacyRequest('compact-history')
       const rounds = page.rounds.map(({ id, version }) => ({ id, version }))
       return c.json({ rounds, before: page.before })
     }
@@ -86,13 +80,12 @@ export function rounds(db: PrismaClient | null) {
     if ('error' in result) return c.json({ error: result.error }, result.status)
     return c.json(result)
   })
-  api.put('/:id/finish', async (c) => {
-    const result = await editScorecard(db!, c.var.userId, c.req.param('id'), { finished: true })
-    if ('error' in result) return c.json({ error: result.error }, result.status)
-    return c.json({ finished: true })
-  })
   api.delete('/:id', async (c) => {
     const expected = c.req.header('If-Match')
+    if (expected === undefined) {
+      legacyRequest('unconditional-delete')
+      if (requireVersions) return c.json({ error: 'If-Match required' }, 428)
+    }
     const status = await deleteRound(db!, c.var.userId, c.req.param('id'), expected)
     if (status === 404) return c.json({ error: 'Round not found' }, 404)
     if (status === 409) return c.json({ error: 'Round changed' }, 409)
@@ -101,19 +94,6 @@ export function rounds(db: PrismaClient | null) {
   api.get('/:id', async (c) => {
     const row = await readRound(db!, c.var.userId, c.req.param('id'))
     return row ? c.json(row) : c.json({ error: 'Round not found' }, 404)
-  })
-  api.put('/:id/holes/:number', async (c) => {
-    const number = Number(c.req.param('number'))
-    const input = score.safeParse(await c.req.json().catch(() => null))
-    if (!input.success) return c.json({ error: input.error.issues[0].message }, 400)
-    if (!Number.isInteger(number) || number < 1 || number > 18)
-      return c.json({ error: 'Invalid hole' }, 400)
-    const result = await editScorecard(db!, c.var.userId, c.req.param('id'), {
-      number,
-      score: input.data,
-    })
-    if ('error' in result) return c.json({ error: result.error }, result.status)
-    return c.json({ scores: result.scores, summary: result.summary })
   })
   return api
 }

@@ -54,9 +54,6 @@ const endpoints=[
 ['GET','Round details','/rounds/{roundId}','Read saved holes and round statistics. Copy an id from Round history or start a round.'],
 ['PUT','Create or replace round','/rounds/{roundId}','Use a new UUID and expected null to create. To replace, send the complete data from Round details plus its current version as expected.',null,{courseId:'overpeck',color:'white',playedOn:new Date().toISOString().slice(0,10),expected:null,finished:false,scores:[],tracks:[]}],
 ['PATCH','Edit scorecard','/rounds/{roundId}','Copy scoreVersion from Round details into expected. Replace a hole or set change to {"finished":true}. Reload on 409.',null,{expected:'',change:{number:1,score:{strokes:4}}}],
-['POST','Start round','/rounds','Creates a new round each time. Use a course ID, tee color and date played (YYYY-MM-DD).',null,{courseId:'overpeck',color:'white',playedOn:new Date().toISOString().slice(0,10)}],
-['PUT','Finish round','/rounds/{roundId}/finish','Mark a round finished with any number of saved holes.'],
-['PUT','Save hole','/rounds/{roundId}/holes/{number}','Replaces this hole. Strokes include penalties. Omitted stats are cleared. Drive accepts hit, left, right, short, long or miss. Omit drive on par 3s. Set gir to true or false for green in regulation. When false, girMiss can be left, right, short or long.',null,{strokes:6,putts:2,drive:'right',gir:false,chips:1,greensideBunkerShots:0,penalties:1}]
 ]
 let current,params={},roundId=''
 function reset(){el('status').textContent='';el('output').textContent='Send a request to see the response.'}
@@ -103,6 +100,10 @@ function url(){
  el('url').textContent=method+' '+location.origin+target
  return target
 }
+function newRoundId(){
+ const time=Date.now().toString(16).padStart(12,'0')
+ return time.slice(0,8)+'-'+time.slice(8)+'-7'+crypto.randomUUID().slice(15)
+}
 function select(row){
  current=row
  const [method,,path,help,query,body]=row
@@ -117,7 +118,7 @@ function select(row){
    const label=document.createElement('label')
    label.textContent=name+(name===query?' (optional)':'')
    const input=params[name]=document.createElement('input')
-   input.value=({courseId:'overpeck',roundId,number:'1'})[name]||''
+   input.value=({courseId:'overpeck',roundId:method==='PUT'?newRoundId():roundId})[name]||''
    input.oninput=url
    label.append(input);el('fields').append(label)
  }
@@ -141,7 +142,6 @@ el('send').onclick=async()=>{
  reset()
  try{
    if(target.includes('{')||Object.values(params).some(p=>/^\\.{1,2}$/.test(p.value.trim())))throw Error('Enter valid path parameters.')
-   if(params.number&&!/^(?:[1-9]|1[0-8])$/.test(params.number.value))throw Error('Enter a hole from 1 to 18.')
    if(path.startsWith('/rounds')){
      if(!session)throw Error('Sign in with Clerk first.')
    }
@@ -149,7 +149,7 @@ el('send').onclick=async()=>{
    if(write){
      body=JSON.stringify(JSON.parse(el('body').value))
      headers['Content-Type']='application/json'
-     if(!confirm((method==='POST'?'Create a real round on ':'Replace the saved stats at ')+location.origin+target+'?'))return
+     if(!confirm((method==='PUT'?'Create or replace a real round at ':'Update the scorecard at ')+location.origin+target+'?'))return
    }
    document.querySelectorAll('main button:not(#login):not(#logout),main input,main textarea').forEach(b=>b.disabled=true)
    el('status').textContent='Sending…'
@@ -166,7 +166,7 @@ el('send').onclick=async()=>{
    el('output').textContent=text
    if(res.headers.get('content-type')?.includes('application/json')){
      const data=JSON.parse(text)
-     if(method==='POST'&&res.ok)roundId=data.id
+     if(res.ok&&data.id)roundId=data.id
      el('output').textContent=JSON.stringify(data,null,2)
    }
  }catch(e){el('status').textContent='Request error';el('output').textContent=e.message}
