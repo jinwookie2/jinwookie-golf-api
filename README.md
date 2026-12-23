@@ -25,6 +25,8 @@ The catalog allows public cross-origin reads. Round endpoints require a verified
 
 Run npm run db:populate after npm ci with DATABASE_URL set in .env. This runs the versioned SQL migrations in prisma/migrations and then prisma/seed.ts using prisma/data/nj/bergen/overpeck.json. The script updates both courses by stable ID and leaves other courses alone. Use Git history to track data corrections. Never commit .env.
 
+GET /api/courses/catalog returns playable courses with complete 18-hole tees in a single response. Courses without playable tees remain listed in GET /api/courses.
+
 The contact details come from Bergen County Golf's published structured data. See overpeck-card.json for the county scorecard source. Gold rating and slope are unknown. GET /api/courses/overpeck/tees lists tee totals. GET /api/courses/overpeck/scorecard returns yards in hole order. Add ?tee=white to filter.
 
 ## Manual database workflows
