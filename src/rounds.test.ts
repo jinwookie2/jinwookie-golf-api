@@ -1,3 +1,4 @@
+import { golfClient, newRoundId } from '../client/golf.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -87,6 +88,45 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
       assert.deepEqual(await read(token), { clubs: [] })
     } finally {
       await db.bag.deleteMany({ where: { owner } })
+    }
+  })
+  await t.test('shared reads and conditional edits across clients', async () => {
+    const id = newRoundId(() => crypto.randomUUID())
+    const { rounds } = golfClient(async (url, options) => app.request(url, {
+      method: options.method,
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type':'application/json',
+        ...(options.ifMatch ? { 'If-Match': options.ifMatch } : {}) },
+      body: JSON.stringify(options.body),
+    }))
+    const path = '/' + id
+    const input = { courseId: 'overpeck', color: 'white', playedOn: '2026-06-02',
+      finished: false, scores: [], tracks: [] }
+    try {
+      const initial = await (await rounds.save(id,null,input)).json()
+      assert.equal(initial.version.length, 64)
+      const list = await (await rounds.list()).json()
+      assert.equal(list.rounds[0].version, initial.version)
+      assert.equal(list.rounds[0].summary.holesPlayed, 0)
+      const change = { number: 1, score: { strokes: 4 } }
+      const patch = { expected: initial.scoreVersion, change }
+      assert.equal((await request(path, 'PATCH', { change })).status, 400)
+      assert.equal((await request(path, 'PATCH', patch, other)).status, 404)
+      const shots = await request(path + '/holes/1/shots', 'PUT', { revision: 0, marks: [] })
+      assert.equal(shots.status, 200)
+      const writes = await Promise.all([request(path,'PATCH',patch), request(path,'PATCH',patch)])
+      assert.deepEqual(writes.map(r=>r.status).sort(), [200,409])
+      const current = await (await rounds.get(id)).json()
+      assert.equal(current.summary.strokes, 4)
+      assert.equal(current.data.scores[0].score.strokes, 4)
+      assert.notEqual(current.version, initial.version)
+      assert.equal((await request(path,'PUT',{...input, expected: initial.version})).status,409)
+      assert.equal((await rounds.patch(id,current.scoreVersion,{finished:true})).status,200)
+      assert.equal((await (await request(path+'?sync=1')).json()).data.finished,true)
+      assert.equal((await rounds.remove(id,current.version)).status,409)
+      const latest=await (await rounds.get(id)).json()
+      assert.equal((await rounds.remove(id,latest.version)).status,204)
+    } finally {
+      await db.round.deleteMany({ where: { owner, id } })
     }
   })
   await t.test('conditional sync, stale web edits, retry and round isolation', async () => {

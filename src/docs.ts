@@ -52,6 +52,8 @@ const endpoints=[
 ['GET','Scorecard','/courses/{courseId}/scorecard','Leave tee blank for all tees. The pars and yards arrays start at hole 1.','tee'],
 ['GET','Round history','/rounds','Lists up to 50 of your rounds. Use the returned before cursor for the next page.','before'],
 ['GET','Round details','/rounds/{roundId}','Read saved holes and round statistics. Copy an id from Round history or start a round.'],
+['PUT','Create or replace round','/rounds/{roundId}','Use a new UUID and expected null to create. To replace, send the complete data from Round details plus its current version as expected.',null,{courseId:'overpeck',color:'white',playedOn:new Date().toISOString().slice(0,10),expected:null,finished:false,scores:[],tracks:[]}],
+['PATCH','Edit scorecard','/rounds/{roundId}','Copy scoreVersion from Round details into expected. Replace a hole or set change to {"finished":true}. Reload on 409.',null,{expected:'',change:{number:1,score:{strokes:4}}}],
 ['POST','Start round','/rounds','Creates a new round each time. Use a course ID, tee color and date played (YYYY-MM-DD).',null,{courseId:'overpeck',color:'white',playedOn:new Date().toISOString().slice(0,10)}],
 ['PUT','Finish round','/rounds/{roundId}/finish','Mark a round finished with any number of saved holes.'],
 ['PUT','Save hole','/rounds/{roundId}/holes/{number}','Replaces this hole. Strokes include penalties. Omitted stats are cleared. Drive accepts hit, left, right, short, long or miss. Omit drive on par 3s. Set gir to true or false for green in regulation. When false, girMiss can be left, right, short or long.',null,{strokes:6,putts:2,drive:'right',gir:false,chips:1,greensideBunkerShots:0,penalties:1}]
@@ -126,7 +128,7 @@ function select(row){
 }
 endpoints.forEach((row,i)=>{
  const nav=document.querySelector('nav')
- if(i===0||i===5){const title=document.createElement('strong');title.textContent=i?'PRIVATE · CLERK':'PUBLIC';nav.append(title)}
+ if(i===0||row[2].startsWith('/rounds')&&!endpoints[i-1][2].startsWith('/rounds')){const title=document.createElement('strong');title.textContent=i?'PRIVATE · CLERK':'PUBLIC';nav.append(title)}
  const btn=document.createElement('button'),verb=document.createElement('b')
  verb.textContent=row[0];if(row[0]!=='GET')verb.className='write'
  btn.append(verb,row[1]);btn.onclick=()=>select(row);nav.append(btn)
