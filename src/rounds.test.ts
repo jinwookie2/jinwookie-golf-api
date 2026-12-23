@@ -89,6 +89,69 @@ test('private scorekeeping', { skip: !process.env.TEST_DATABASE_URL }, async (t)
       await db.bag.deleteMany({ where: { owner } })
     }
   })
+  await t.test('conditional sync, stale web edits, retry and round isolation', async () => {
+    const id = crypto.randomUUID()
+    const path = '/' + id
+    const mark = {
+      lat: 40, lng: -74, accuracyMeters: 6, at: '2026-06-01T10:00:00Z',
+      club: { name: 'Driver', id: crypto.randomUUID() },
+    }
+    const data = {
+      courseId: 'overpeck', color: 'white', playedOn: '2026-06-01', finished: false,
+      scores: [{ number: 1, score: { strokes: 5, chips: 0, gir: false, girMiss: 'long' } }],
+      tracks: [{ number: 1, marks: [mark] }],
+    }
+    const put = (expected: string | null, changes = {}, auth = token) =>
+      request(path, 'PUT', { ...data, ...changes, expected }, auth)
+    const fetch = async () => (await request(path + '?sync=1')).json()
+    try {
+      assert.equal((await put(null, { tracks: [{ number: 19, marks: [mark] }] })).status, 400)
+      assert.equal((await put(null, { scores: [{ number: 3, score: { strokes: 4, drive: 'hit' } }] })).status, 400)
+      assert.equal((await put(null, { steps: 3000 })).status, 400)
+      assert.equal((await put(null, { walk: [] })).status, 400)
+      const created = await put(null)
+      assert.equal(created.status, 200)
+      assert.equal((await put(null)).status, 409)
+      assert.equal((await put(null, {}, other)).status, 409)
+      const initial = await created.json()
+      assert.equal(initial.tee.pars.length, 18)
+      assert.equal(initial.data.scores[0].score.chips, 0)
+      assert.equal(initial.data.tracks[0].marks[0].club.id, mark.club.id)
+      assert.equal((await request(path + '?sync=1', 'GET', undefined, other)).status, 404)
+      assert.equal((await put(initial.version, {}, other)).status, 409)
+      const page = await (await request('?sync=1')).json()
+      assert.deepEqual(page.rounds, [{ id, version: initial.version }])
+      assert.equal((await (await request(path)).json()).scores[0].girMiss, 'long')
+      const shots = path + '/holes/1/shots'
+      const saved = await (await request(shots)).json()
+      assert.equal(saved.revision, 1)
+      assert.equal((await request(path + '/holes/2', 'PUT', { strokes: 4 })).status, 200)
+      assert.equal((await put(initial.version)).status, 409)
+      const afterScore = await fetch()
+      assert.equal((await request(shots, 'PUT', { revision: 1, marks: [] })).status, 200)
+      assert.equal((await put(afterScore.version)).status, 409)
+      const current = await fetch()
+      const edits = await Promise.all([put(current.version), put(current.version)])
+      assert.deepEqual(edits.map(r => r.status).sort(), [200, 409])
+      const synced = await fetch()
+      assert.equal((await put(synced.version, { scores: [], finished: true })).status, 200)
+      const done = await fetch()
+      assert.equal(done.data.scores.length, 0)
+      assert.equal((await put(done.version)).status, 409)
+      assert.equal((await put(done.version, { tracks: [], scores: [], finished: true })).status, 200)
+      assert.equal((await (await request(shots)).json()).revision, 4)
+      const remove = (v: string) => app.request('/api/rounds' + path, {
+        method: 'DELETE', headers: { Authorization: 'Bearer ' + token, 'If-Match': '"' + v + '"' },
+      })
+      assert.equal((await remove(done.version)).status, 409)
+      const { version } = await fetch()
+      assert.equal((await remove(version)).status, 204)
+      assert.equal((await remove(version)).status, 204)
+      assert.equal((await put(version)).status, 409)
+    } finally {
+      await db.round.deleteMany({ where: { owner, id } })
+    }
+  })
   const created = await request('', 'POST', {
     courseId: 'rockleigh-red-white',
     color: 'white',

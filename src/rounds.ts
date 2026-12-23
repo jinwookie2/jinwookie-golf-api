@@ -4,34 +4,10 @@ import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
 import { requireAuth } from './auth.js'
 import type { PrismaClient, Score } from '@prisma/client'
-import { z } from 'zod'
+import { start, score } from './round-input.js'
+import { listSync, saveSync, readSync, deleteSync, lockRound } from './round-sync.js'
 
 const origin = process.env.GOLF_WEB_ORIGIN || 'https://jinwookie-golf-web.vercel.app'
-const start = z.strictObject({
-  courseId: z.string().min(1).max(100),
-  color: z.string().min(1).max(30).toLowerCase(),
-  playedOn: z.iso.date(),
-})
-const count = z.int().min(0).max(99).nullish().default(null)
-const score = z
-  .strictObject({
-    strokes: z.int().min(1).max(99),
-    drive: z.enum(['hit', 'left', 'right', 'short', 'long', 'miss']).nullish().default(null),
-    gir: z.boolean().nullish().default(null),
-    girMiss: z.enum(["left", "right", "short", "long"]).nullish().default(null),
-    putts: count,
-    chips: count,
-    greensideBunkerShots: count,
-    penalties: count,
-  })
-  .refine((s) => s.girMiss == null || s.gir === false, "A green miss direction requires gir=false")
-  .refine(
-    (s) =>
-      (s.putts ?? 0) + (s.chips ?? 0) + (s.greensideBunkerShots ?? 0) + (s.penalties ?? 0) <
-      s.strokes,
-    'Include at least one tee shot in strokes',
-  )
-
 export function summarize(scores: Score[]) {
   const sum = (
     field: 'strokes' | 'par' | 'putts' | 'chips' | 'greensideBunkerShots' | 'penalties',
@@ -83,6 +59,12 @@ export function rounds(db: PrismaClient | null) {
     if (!db) return c.json({ error: 'Database unavailable' }, 503)
     await next()
   })
+  // A snapshot is bounded separately from the web's single-hole endpoints.
+  api.put('/:id', bodyLimit({ maxSize: 512 * 1024 }), async c => {
+    const result = await saveSync(db!, c.var.userId, c.req.param('id'), await c.req.json().catch(() => null))
+    if ('error' in result) return c.json({ error: result.error }, result.status)
+    return c.json(result)
+  })
   api.use('*', bodyLimit({ maxSize: 8192 }))
   const trackPath = '/:id/holes/:number/shots'
   api.on(['GET', 'PUT'], trackPath, async c => {
@@ -133,6 +115,7 @@ export function rounds(db: PrismaClient | null) {
   })
   api.get('/', async (c) => {
     const cursor = c.req.query('before')
+    if (c.req.query('sync') === '1') return c.json(await listSync(db!, c.var.userId, cursor))
     const rows = await db!.round.findMany({
       where: { owner: c.var.userId, ...(cursor ? { id: { lt: cursor } } : {}) },
       orderBy: { id: 'desc' },
@@ -155,6 +138,11 @@ export function rounds(db: PrismaClient | null) {
     return c.json({ finished: true })
   })
   api.delete('/:id', async (c) => {
+    const expected = c.req.header('If-Match')
+    if (expected !== undefined) {
+      const result = await deleteSync(db!, c.var.userId, c.req.param('id'), expected)
+      return result ? c.body(null, 204) : c.json({ error: 'Round changed' }, 409)
+    }
     // The Score foreign key cascades deletion in the same transaction.
     const { count } = await db!.round.deleteMany({
       where: { id: c.req.param('id'), owner: c.var.userId },
@@ -163,6 +151,10 @@ export function rounds(db: PrismaClient | null) {
     return c.body(null, 204)
   })
   api.get('/:id', async (c) => {
+    if (c.req.query('sync') === '1') {
+      const round = await readSync(db!, c.var.userId, c.req.param('id'))
+      return round ? c.json(round) : c.json({ error: 'Round not found' }, 404)
+    }
     const row = await db!.round.findFirst({
       where: { owner: c.var.userId, id: c.req.param('id') },
       select: fields,
@@ -190,14 +182,17 @@ export function rounds(db: PrismaClient | null) {
     const par = hole.parOverride ?? hole.hole.par
     if (par <= 3 && input.data.drive != null) return c.json({ error: 'Omit drive on par 3s' }, 400)
     const roundId = round.id
-    const [, scores] = await db!.$transaction([
-      db!.score.upsert({
+    const scores = await db!.$transaction(async tx => {
+      // Serialize writes from the web with compare-and-set snapshot updates.
+      if (!await lockRound(tx, c.var.userId, roundId)) return null
+      await tx.score.upsert({
         where: { roundId_number: { roundId, number } },
         create: { roundId, number, par, ...input.data },
         update: input.data,
-      }),
-      db!.score.findMany({ where: { roundId }, orderBy: { number: 'asc' } }),
-    ])
+      })
+      return tx.score.findMany({ where: { roundId }, orderBy: { number: 'asc' } })
+    })
+    if (!scores) return c.json({ error: 'Round not found' }, 404)
     return c.json({ scores, summary: summarize(scores) })
   })
   return api
