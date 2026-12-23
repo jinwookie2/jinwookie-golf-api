@@ -240,3 +240,27 @@ session as rounds. Send any number of clubs with unique UUID ids and unique name
 Use null for unknown values. Preserve ids across edits.
 
     {"clubs":[{"id":"ed6f1479-9c1a-48d7-9084-ecaa57515287","name":"Driver","carry":235,"loft":10.5}]}
+
+## Offline round sync
+
+Web requests keep their existing shapes. Sync clients send the same Clerk bearer token and an `X-Golf-Account` header matching the current session. The server uses the signed subject for ownership.
+
+- `GET /rounds?sync=1` returns up to 50 `{id, version}` pairs in `rounds`, plus the next `before` cursor or null. Use this index to avoid reloading unchanged locations.
+- `GET /rounds/{id}?sync=1` returns `{id, version, course, tee, data}`. The tee contains color, yards and pars. The opaque version changes when scores, shot revisions or completion change.
+- `PUT /rounds/{id}` accepts the full data object plus `expected`. Create with a persistent client UUID and null expected version. Update with the last version read. Scores and tracks are sorted by ascending hole number with no duplicates. An omitted hole in either array clears that score or track. A finished round can receive corrections but cannot reopen. Walks and steps are never accepted. The request limit is 512 KiB. Success returns the same shape as the sync detail read.
+- `DELETE /rounds/{id}` with `If-Match: "<version>"` removes the round only if it still matches. Repeating a successful conditional delete returns 204.
+- A 409 means the client must fetch the current version and compare before retrying. If a response was lost, matching data confirms the write. Keep the local copy for user review when both changed.
+
+Example first save
+
+```json
+{
+  "expected": null,
+  "courseId": "overpeck",
+  "color": "white",
+  "playedOn": "2026-06-01",
+  "finished": false,
+  "scores": [{"number": 1, "score": {"strokes": 5, "putts": 2}}],
+  "tracks": []
+}
+```
