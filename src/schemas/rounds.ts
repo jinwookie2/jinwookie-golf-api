@@ -1,3 +1,4 @@
+import { marks } from './shots.js'
 import { z } from 'zod'
 
 export const start = z.strictObject({
@@ -24,3 +25,20 @@ export const score = z
       s.strokes,
     'Include at least one tee shot in strokes',
   )
+
+export const roundId = z.uuid()
+const number = z.int().min(1).max(18)
+const holes = <T extends { number: number }>(list: T[]) =>
+  list.every((h, i) => !i || list[i - 1].number < h.number)
+export const snapshot = start.extend({
+  expected: z.string().length(64).nullable(),
+  finished: z.boolean(),
+  scores: z.array(z.strictObject({ number, score })).max(18).refine(holes),
+  tracks: z.array(z.strictObject({ number, marks })).max(18).refine(holes),
+})
+
+export const change = z.union([
+  z.strictObject({ number, score }),
+  z.strictObject({ finished: z.literal(true) }),
+])
+export const patch = z.strictObject({ expected: z.string().length(64), change })

@@ -1,4 +1,4 @@
-import { issuer, publishableKey } from './clerk.js'
+import { issuer, publishableKey } from '../clerk.js'
 import { randomBytes } from 'node:crypto'
 import type { Context } from 'hono'
 

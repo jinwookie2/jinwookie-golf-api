@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { marks, trackView } from './shots.js'
+import { marks } from './schemas/shots.js'
+import { trackView } from './services/shots.js'
 
 const tee = { lat: 0, lng: 0, accuracyMeters: 3, at: '2026-06-14T10:00:00Z',
   club: { id: 'c4d23fb2-1606-49d7-b683-94385f2e184a', name: 'Driver' } }

@@ -1,5 +1,5 @@
-import rockleigh from '../prisma/data/nj/bergen/rockleigh-red-white.json' with { type: 'json' }
-import overpeck from "../prisma/data/nj/bergen/overpeck.json" with { type: "json" }
+import rockleigh from '../../prisma/data/nj/bergen/rockleigh-red-white.json' with { type: 'json' }
+import overpeck from "../../prisma/data/nj/bergen/overpeck.json" with { type: "json" }
 import type { Course } from '@prisma/client'
 
 export const scope = { operator: 'Bergen County', state: 'NJ', holes: 18 }

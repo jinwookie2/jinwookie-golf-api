@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Prisma, PrismaClient, Score } from '@prisma/client'
-import { z } from 'zod'
-import { start, score } from '../round-input.js'
-import { marks, trackInput, trackView } from '../shots.js'
+import type { z } from 'zod'
+import { start, snapshot, patch, change, roundId } from '../schemas/rounds.js'
+import { marks } from '../schemas/shots.js'
 
 export function summarize(scores: Score[]) {
   const sum = (
@@ -36,16 +36,6 @@ export function summarize(scores: Score[]) {
     gir: rate(scores.flatMap((s) => (s.gir == null ? [] : [s.gir]))),
   }
 }
-
-const number = z.int().min(1).max(18)
-const holes = <T extends { number: number }>(list: T[]) =>
-  list.every((h, i) => !i || list[i - 1].number < h.number)
-const snapshot = start.extend({
-  expected: z.string().length(64).nullable(),
-  finished: z.boolean(),
-  scores: z.array(z.strictObject({ number, score })).max(18).refine(holes),
-  tracks: z.array(z.strictObject({ number, marks })).max(18).refine(holes),
-})
 
 const select = {
   id: true,
@@ -174,7 +164,7 @@ class RoundError extends Error {
 
 export async function saveRound(db: PrismaClient, owner: string, id: string, body: unknown) {
   const parsed = snapshot.safeParse(body)
-  if (!z.uuid().safeParse(id).success || !parsed.success)
+  if (!roundId.safeParse(id).success || !parsed.success)
     return { status: 400, error: 'Invalid round snapshot' } as const
   const { courseId, color, playedOn, finished, scores, tracks, expected } = parsed.data
   try {
@@ -245,12 +235,6 @@ export async function saveRound(db: PrismaClient, owner: string, id: string, bod
   }
 }
 
-const change = z.union([
-  z.strictObject({ number, score }),
-  z.strictObject({ finished: z.literal(true) }),
-])
-const patch = z.strictObject({ expected: z.string().length(64), change })
-
 export async function patchRound(db: PrismaClient, owner: string, id: string, body: unknown) {
   const input = patch.safeParse(body)
   if (!input.success) return { status: 400, error: 'Invalid round change' } as const
@@ -304,41 +288,4 @@ export async function createRound(db: PrismaClient, owner: string, input: z.infe
     select: fields,
   })
   return { ...row, summary: summarize([]) }
-}
-
-export async function shotTrack(
-  db: PrismaClient,
-  owner: string,
-  roundId: string,
-  number: number,
-  loadBody?: () => Promise<unknown>,
-) {
-  const key = { roundId, number }
-  const where = { roundId_number: key }
-  const round = await db.round.findFirst({
-    where: { id: roundId, owner, tee: { distances: { some: { number } } } },
-    select: { finished: true },
-  })
-  if (!round) return { error: 'Hole not found', status: 404 } as const
-  if (!loadBody) return trackView(await db.shotTrack.findUnique({ where }))
-  if (round.finished) return { error: 'Round finished', status: 409 } as const
-  const input = trackInput.safeParse(await loadBody())
-  if (!input.success) return { error: 'Invalid shot track', status: 400 } as const
-  const { revision, marks } = input.data
-  const result = await db.$transaction(async (tx) => {
-    // Serialize against round completion and concurrent first writes.
-    const locked = (await tx.$queryRaw`SELECT id FROM "Round" WHERE id = ${roundId}
-        AND owner = ${owner} AND NOT finished FOR UPDATE`) as unknown[]
-    if (!locked.length) return null
-    const current = await tx.shotTrack.findUnique({ where })
-    if ((current?.revision ?? 0) !== revision) return null
-    return tx.shotTrack.upsert({
-      where,
-      create: { ...key, marks },
-      update: { marks, revision: { increment: 1 } },
-    })
-  })
-  if (!result)
-    return { error: 'Round or shots changed, reload before editing', status: 409 } as const
-  return trackView(result)
 }

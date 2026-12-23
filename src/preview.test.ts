@@ -20,7 +20,7 @@ test('trusted server requests still require a valid Clerk session', async (t) =>
   const primary = process.env.GOLF_WEB_ORIGIN = 'https://golf.example'
   const preview = 'https://golf-git-round-screen-team.vercel.app'
   const secret = randomBytes(32).toString('hex')
-  const { rounds } = await import('./rounds.js')
+  const { rounds } = await import('./routes/rounds.js')
   const api = rounds({
     tee: { findUnique: async () => ({}) },
     round: { create: async ({ data }: { data: { owner: string } }) => ({ ...data, id: 'test' }) },
@@ -42,7 +42,7 @@ test('trusted server requests still require a valid Clerk session', async (t) =>
     body: JSON.stringify({ courseId: 'overpeck', color: 'white', playedOn: '2026-06-01' }),
   })
 
-  const { bag } = await import('./bag.js')
+  const { bag } = await import('./routes/bag.js')
   const bags = bag({ bag: {
     findUnique: async () => null,
     createMany: async () => ({ count: 1 }),
@@ -87,7 +87,7 @@ test('trusted server requests still require a valid Clerk session', async (t) =>
   const preflight = await api.request('/', { method: 'OPTIONS', headers: { Origin: preview } })
   assert.notEqual(preflight.headers.get('Access-Control-Allow-Origin'), preview)
 
-  const { requireAuth } = await import('./auth.js')
+  const { requireAuth } = await import('./middleware/auth.js')
   const profile = new Hono().get('/me', requireAuth, c => c.json({ id: c.var.userId }))
   const headers = { 'X-Golf-Internal-Secret': secret }
   const denied = await profile.request('/me', { headers })

@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { createMiddleware } from 'hono/factory'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
-import { issuer, parties } from './clerk.js'
+import { issuer, parties } from '../clerk.js'
 const keys = createRemoteJWKSet(new URL('/.well-known/jwks.json', issuer))
 
 function trustedServer(value?: string) {
