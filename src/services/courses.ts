@@ -1,6 +1,6 @@
 import { courseMaps } from '../data/maps.js'
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { cards } from '../data/card.js'
+import { cards, teeExtras } from '../data/card.js'
 import { courses as samples, scope } from '../data/catalog.js'
 
 const include = {
@@ -12,7 +12,8 @@ type Scorecard = Pick<Prisma.CourseGetPayload<{ include: typeof include }>, 'lay
 
 function teeOptions(data: Scorecard) {
   return data.tees
-    .map(({ color, rating, slope, distances }) => ({
+    .map(({ courseId, color, rating, slope, distances }) => ({
+      ...teeExtras(courseId, color),
       color,
       rating,
       slope,
@@ -90,7 +91,10 @@ export async function courseCard(
   return {
     id,
     strokeIndexSource: data.layout[0]?.nineStrokeIndex ? 'calculated' : 'scorecard',
-    holes: data.layout.map((h, i) => ({ ...h, par: selected[0].pars[i] })),
+    holes: data.layout.map((h, i) => ({
+      ...h, par: selected[0].pars[i],
+      strokeIndex: selected[0].strokeIndexes?.[i] ?? h.strokeIndex,
+    })),
     tees: selected,
   }
 }
