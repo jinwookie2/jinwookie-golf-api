@@ -1,8 +1,9 @@
 # Darlington Golf Course
 
-The playable layout uses the [GolfTraxx scorecard](https://golftraxx.com/scorecard?course_name=Darlington+Golf+Course&zipcode=07430&static=true).
-The four sets of tees total 6,809, 6,310, 5,697 and 5,228 yards. The county
-printed card was unavailable for comparison. The course seed omits maps.
+The [Bergen County scorecard](https://golfbergencounty.com/images/darlington-golf-scorecard.png)
+lists Black, White, Gold and Red at 6,809, 6,310, 5,697 and 5,278 yards.
+Hole 9 is printed as 4/5 with no tee assignment. Scoring uses 5 for all
+tees to match the published total of 72. The course seed omits maps.
 
 ## Draft map coverage
 
