@@ -270,3 +270,19 @@ Example first save
   "tracks": []
 }
 ```
+
+### Offline hole geometry
+GET /api/courses/catalog?maps=1 adds an optional maps array to mapped courses only.
+Each entry contains the hole number, green center, green outline, playing path,
+tees keyed by color (point, verified, method), and arrays of polygon rings for
+boxes, fairways, water and sand. Coordinates use WGS84 [longitude, latitude].
+The default catalog and private round payloads are unchanged. Apply migrations
+and seed with npm run db:populate before enabling the new query.
+
+Overpeck map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+available under ODbL 1.0. Source data is in prisma/data/nj/bergen/overpeck-map.json.
+Numbered greens use projected polygon centroids (UTM 18N), not pins.
+Tee colors are estimates from the [county scorecard](https://golfbergencounty.com/images/Overpeck%20Scorecard1.png)
+along OSM playing paths. Black and red on 2 and red on 10 and 11 are path-only
+estimates. Other points use nearby tee polygons. Surrounding terrain includes
+nearby holes. No tee has been field verified.

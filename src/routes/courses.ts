@@ -8,7 +8,7 @@ export function courses(db: PrismaClient | null) {
   api.use('*', cors({ allowMethods: ['GET'] }))
 
   api.get('/', async (c) => c.json(await listCourses(db)))
-  api.get('/catalog', async (c) => c.json(await playableCourses(db)))
+  api.get('/catalog', async (c) => c.json(await playableCourses(db, c.req.query('maps') === '1')))
 
   api.get('/:id', async (c) => {
     const row = await getCourse(db, c.req.param('id'))

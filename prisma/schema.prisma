@@ -23,6 +23,7 @@ model Course {
 }
 
 model Hole {
+  map             HoleMap?
   nineStrokeIndex Int?
   courseId        String
   number          Int
@@ -103,4 +104,13 @@ model ShotTrack {
   round    Round  @relation(fields: [roundId], references: [id], onDelete: Cascade)
 
   @@id([roundId, number])
+}
+
+model HoleMap {
+  courseId String
+  number   Int
+  geometry Json
+  hole     Hole @relation(fields: [courseId, number], references: [courseId, number], onDelete: Cascade)
+
+  @@id([courseId, number])
 }
