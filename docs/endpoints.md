@@ -286,3 +286,11 @@ Tee colors are estimates from the [county scorecard](https://golfbergencounty.co
 along OSM playing paths. Black and red on 2 and red on 10 and 11 are path-only
 estimates. Other points use nearby tee polygons. Surrounding terrain includes
 nearby holes. No tee has been field verified.
+
+Rockleigh Red/White includes maps for holes 1–9 (Red) only. Red has nine
+numbered OSM paths matching county pars, each ending on a distinct green.
+Tee colors are unverified estimates based on [scorecard](https://golfbergencounty.com/images/Rockleigh%20Scorecard1.png)
+yardages and nearby tee polygons. Path-only estimates are flagged per tee.
+The White nine remains playable without maps. Geometry in
+prisma/data/nj/bergen/rockleigh-red-white-map.json © OpenStreetMap contributors,
+[ODbL 1.0](https://www.openstreetmap.org/copyright).
