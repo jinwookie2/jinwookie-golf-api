@@ -11,6 +11,10 @@ const db = new PrismaClient()
 async function seed(course: typeof overpeck) {
   const { layout, tees } = cards.get(course.id)!
   await db.$transaction([
+    // Rename the original tee before upserting. The foreign keys cascade to rounds and distances.
+    ...(course.id === darlington.id ? [db.tee.updateMany({
+      where: { courseId: course.id, color: 'blue' }, data: { color: 'black' },
+    })] : []),
     db.course.upsert({ where: { id: course.id }, create: course, update: course }),
     ...layout.map(h => db.hole.upsert({
       where: { courseId_number: { courseId: h.courseId, number: h.number } },

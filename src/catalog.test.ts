@@ -130,11 +130,13 @@ test('Darlington has four complete tees and a par 72 layout', async () => {
   assert.deepEqual(holes.map((h: { strokeIndex: number }) => h.strokeIndex),
     [9,17,11,13,15,3,7,5,1,2,8,18,12,10,14,16,4,6])
   assert.equal(tees.length, 4)
+  assert.equal(tees[3].yards[4], 191)
+  assert.equal(holes[8].par, 5)
   for (const [i, tee] of tees.entries()) {
-    assert.equal(tee.color, ['blue', 'white', 'gold', 'red'][i])
+    assert.equal(tee.color, ['black', 'white', 'gold', 'red'][i])
     assert.equal(tee.yards.length, 18)
-    assert.equal(tee.total, [6809,6310,5697,5228][i])
-    assert.equal(tee.yards.slice(0,9).reduce((a:number,b:number) => a+b), [3376,3134,2823,2564][i])
+    assert.equal(tee.total, [6809,6310,5697,5278][i])
+    assert.equal(tee.yards.slice(0,9).reduce((a:number,b:number) => a+b), [3376,3134,2823,2614][i])
   }
 })
 
