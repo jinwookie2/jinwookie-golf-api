@@ -1,3 +1,4 @@
+import valley from './data/nj/bergen/valley-brook.json' with { type: 'json' }
 import { courseMaps } from '../src/data/maps.js'
 import { PrismaClient } from '@prisma/client'
 import rockleigh from './data/nj/bergen/rockleigh-red-white.json' with { type: 'json' }
@@ -30,7 +31,7 @@ async function seed(course: typeof overpeck) {
   console.log('Imported', course.name, layout.length, 'holes', tees.length, 'tees')
 }
 try {
-  for (const course of [overpeck, rockleigh]) await seed(course)
+  for (const course of [overpeck, rockleigh, valley]) await seed(course)
 } finally {
   await db.$disconnect()
 }
