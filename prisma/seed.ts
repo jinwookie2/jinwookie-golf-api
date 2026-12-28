@@ -1,3 +1,4 @@
+import soldierHill from './data/nj/bergen/soldier-hill.json' with { type: 'json' }
 import darlington from './data/nj/bergen/darlington.json' with { type: 'json' }
 import valley from './data/nj/bergen/valley-brook.json' with { type: 'json' }
 import { courseMaps } from '../src/data/maps.js'
@@ -32,7 +33,7 @@ async function seed(course: typeof overpeck) {
   console.log('Imported', course.name, layout.length, 'holes', tees.length, 'tees')
 }
 try {
-  for (const course of [darlington, overpeck, rockleigh, valley]) await seed(course)
+  for (const course of [darlington, overpeck, rockleigh, soldierHill, valley]) await seed(course)
 } finally {
   await db.$disconnect()
 }

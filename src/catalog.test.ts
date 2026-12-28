@@ -80,11 +80,11 @@ test('API explorer shows versioned writes and prevents external connections', as
   assert.doesNotMatch(html, /Start round|Finish round|Save hole/)
 })
 
-test('playable catalog includes complete scorecards and skips layouts without tees', async () => {
+test('playable catalog includes all five complete scorecards', async () => {
   const response = await app.request('/api/courses/catalog')
   assert.equal(response.status, 200)
   const rows = await response.json() as { id: string; name: string; tees: unknown[] }[]
-  assert.deepEqual(rows.map(row => row.id), ['darlington', 'overpeck', 'rockleigh-red-white', 'valley-brook'])
+  assert.deepEqual(rows.map(row => row.id), ['darlington', 'overpeck', 'rockleigh-red-white', 'soldier-hill', 'valley-brook'])
   for (const row of rows) {
     const card = await app.request('/api/courses/' + row.id + '/scorecard')
     assert.deepEqual(row.tees, (await card.json() as { tees: unknown[] }).tees)
@@ -136,4 +136,26 @@ test('Darlington has four complete tees and a par 72 layout', async () => {
     assert.equal(tee.total, [6809,6310,5697,5228][i])
     assert.equal(tee.yards.slice(0,9).reduce((a:number,b:number) => a+b), [3376,3134,2823,2564][i])
   }
+})
+
+test('Soldier Hill matches the county card including Red handicaps', async () => {
+  const path = '/api/courses/soldier-hill/scorecard'
+  const { holes, tees } = await (await app.request(path)).json()
+  assert.equal(holes.length, 18)
+  assert.equal(holes.reduce((sum: number, h: { par: number }) => sum + h.par, 0), 71)
+  assert.equal(tees.length, 4)
+  for (const [i, tee] of tees.entries()) {
+    assert.equal(tee.color, ['black','white','gold','red'][i])
+    assert.equal(tee.yards.length, 18)
+    assert.equal(tee.total, [6749,6225,5260,5105][i])
+    assert.equal(tee.yards.slice(0,9).reduce((a:number,b:number) => a+b), [3297,3036,2580,2466][i])
+    assert.equal(tee.rating, [72.8,70.1,65.9,69.7][i])
+    assert.equal(tee.slope, [130,127,118,123][i])
+  }
+  assert.deepEqual([tees[1].womenRating, tees[1].womenSlope], [75.8,134])
+  assert.deepEqual([tees[2].womenRating, tees[2].womenSlope], [70.4,126])
+  const red = await (await app.request(path + '?tee=red')).json()
+  assert.equal(holes[2].strokeIndex, 9)
+  assert.deepEqual(red.holes.map((h: { strokeIndex: number }) => h.strokeIndex),
+    [3,17,5,13,7,1,9,15,11,4,18,10,14,6,2,16,12,8])
 })
