@@ -84,7 +84,7 @@ test('playable catalog includes complete scorecards and skips layouts without te
   const response = await app.request('/api/courses/catalog')
   assert.equal(response.status, 200)
   const rows = await response.json() as { id: string; name: string; tees: unknown[] }[]
-  assert.deepEqual(rows.map(row => row.id), ['overpeck', 'rockleigh-red-white', 'valley-brook'])
+  assert.deepEqual(rows.map(row => row.id), ['darlington', 'overpeck', 'rockleigh-red-white', 'valley-brook'])
   for (const row of rows) {
     const card = await app.request('/api/courses/' + row.id + '/scorecard')
     assert.deepEqual(row.tees, (await card.json() as { tees: unknown[] }).tees)
@@ -93,7 +93,9 @@ test('playable catalog includes complete scorecards and skips layouts without te
 })
 
 test('optional hole maps cover Overpeck and only the Red nine at Rockleigh', async () => {
-  const [course, other] = await (await app.request('/api/courses/catalog?maps=1')).json()
+  const [darlington, course, other] = await (await app.request('/api/courses/catalog?maps=1')).json()
+  assert.equal(darlington.id, 'darlington')
+  assert.equal(darlington.maps, undefined)
   assert.equal(other.id, 'rockleigh-red-white')
   assert.deepEqual(other.maps.map((m: {number: number}) => m.number), [1,2,3,4,5,6,7,8,9])
   assert.ok(other.tees.every((t: {yards: number[]}) => t.yards.length === 18))
@@ -105,7 +107,7 @@ test('optional hole maps cover Overpeck and only the Red nine at Rockleigh', asy
     assert.deepEqual(map.path.at(-1), map.green)
     assert.deepEqual(map.outline.at(-1), map.outline[0])
   }
-  assert.equal((await (await app.request('/api/courses/catalog')).json())[0].maps, undefined)
+  assert.equal((await (await app.request('/api/courses/catalog')).json())[1].maps, undefined)
 })
 
 test('Valley Brook county card and all 18 map entries agree', async () => {
@@ -118,5 +120,20 @@ test('Valley Brook county card and all 18 map entries agree', async () => {
     assert.deepEqual(Object.keys(m.tees).sort(), ['burgundy','gold','green'])
     assert.deepEqual(m.path.at(-1),m.green)
     assert.equal(m.tees.green.verified,false)
+  }
+})
+
+test('Darlington has four complete tees and a par 72 layout', async () => {
+  const { holes, tees } = await (await app.request('/api/courses/darlington/scorecard')).json()
+  assert.equal(holes.length, 18)
+  assert.equal(holes.reduce((sum: number, h: { par: number }) => sum + h.par, 0), 72)
+  assert.deepEqual(holes.map((h: { strokeIndex: number }) => h.strokeIndex),
+    [9,17,11,13,15,3,7,5,1,2,8,18,12,10,14,16,4,6])
+  assert.equal(tees.length, 4)
+  for (const [i, tee] of tees.entries()) {
+    assert.equal(tee.color, ['blue', 'white', 'gold', 'red'][i])
+    assert.equal(tee.yards.length, 18)
+    assert.equal(tee.total, [6809,6310,5697,5228][i])
+    assert.equal(tee.yards.slice(0,9).reduce((a:number,b:number) => a+b), [3376,3134,2823,2564][i])
   }
 })

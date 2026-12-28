@@ -1,3 +1,4 @@
+import darlington from '../../prisma/data/nj/bergen/darlington-card.json' with { type: 'json' }
 import valley from '../../prisma/data/nj/bergen/valley-brook-card.json' with { type: 'json' }
 import rockleigh from '../../prisma/data/nj/bergen/rockleigh-red-white-card.json' with { type: 'json' }
 import overpeck from '../../prisma/data/nj/bergen/overpeck-card.json' with { type: 'json' }
@@ -19,6 +20,7 @@ function build(courseId: string, card: Card) {
   return { layout, tees }
 }
 export const cards = new Map([
+  ['darlington', build('darlington', darlington)],
   ['valley-brook', build('valley-brook', valley)],
   ['overpeck', build('overpeck', overpeck)],
   ['rockleigh-red-white', build('rockleigh-red-white', rockleigh)],
