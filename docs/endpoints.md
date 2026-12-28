@@ -294,3 +294,8 @@ yardages and nearby tee polygons. Path-only estimates are flagged per tee.
 The White nine remains playable without maps. Geometry in
 prisma/data/nj/bergen/rockleigh-red-white-map.json © OpenStreetMap contributors,
 [ODbL 1.0](https://www.openstreetmap.org/copyright).
+
+Valley Brook includes 18 paths and green centroids. All green, gold and
+burgundy tees are path-only estimates using the [county scorecard](https://golfbergencounty.com/images/Valley%20Brook%20Scorecard1.png).
+No tee polygons were explicitly tagged. Geometry in prisma/data/nj/bergen/valley-brook-map.json
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0.

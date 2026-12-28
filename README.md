@@ -18,7 +18,7 @@ When running alongside jinwookie-golf-web, set PORT=3001 in .env and use http://
 
 Run npm ci, npm test and npm start. Open http://127.0.0.1:3000/api/courses or /api/courses/overpeck. GET /api/health reports whether the configured source is sample or postgres. It does not check database connectivity.
 
-Without DATABASE_URL the API serves the five provisional records in src/data/catalog.ts. Overpeck and Rockleigh Red/White are seeded into PostgreSQL. Check course details with [Bergen County Golf](https://golfbergencounty.com/) before seeding. Only the Red/White layout at Rockleigh is included. No tee or scorecard values have been inferred.
+Without DATABASE_URL the API serves the five provisional records in src/data/catalog.ts. Overpeck, Rockleigh Red/White and Valley Brook are seeded into PostgreSQL. Check course details with [Bergen County Golf](https://golfbergencounty.com/) before seeding. Only the Red/White layout at Rockleigh is included. Tee locations are estimates. See docs/endpoints.md for map sources.
 
 ## Connect Neon
 
@@ -31,7 +31,7 @@ The catalog allows public cross-origin reads. Round endpoints require a verified
 
 ## Reproduce the county import
 
-Run npm run db:populate after npm ci with DATABASE_URL set in .env. This runs the versioned SQL migrations in prisma/migrations and then prisma/seed.ts using prisma/data/nj/bergen/overpeck.json. The script updates both courses by stable ID and leaves other courses alone. Use Git history to track data corrections. Never commit .env.
+Run npm run db:populate after npm ci with DATABASE_URL set in .env. This runs the versioned SQL migrations in prisma/migrations and then prisma/seed.ts using prisma/data/nj/bergen/overpeck.json. The script updates all three courses by stable ID and leaves other courses alone. Use Git history to track data corrections. Never commit .env.
 
 GET /api/courses/catalog returns playable courses with complete 18-hole tees in a single response. Courses without playable tees remain listed in GET /api/courses.
 
@@ -41,7 +41,7 @@ The contact details come from Bergen County Golf's published structured data. Se
 
 In GitHub Settings → Secrets and variables → Actions, add a repository secret named DIRECT_URL. Use the raw connection string from Neon project jinwookie, branch main, database golf with pooling disabled. Keep the SSL parameters. The workflows supply it to Prisma as DATABASE_URL only during database operations. Configure the pooled DATABASE_URL separately in Vercel.
 
-In Actions, select Database Migration → Run workflow on main. Wait for success, then run Database Seed on main. The migration applies pending SQL only. The seed upserts both scorecards. Rerun Seed after data changes. Both jobs share a concurrency group and run only on manual dispatch. Pushes do not trigger database changes.
+In Actions, select Database Migration → Run workflow on main. Wait for success, then run Database Seed on main. The migration applies pending SQL only. The seed upserts all three scorecards. Rerun Seed after data changes. Both jobs share a concurrency group and run only on manual dispatch. Pushes do not trigger database changes.
 
 Rockleigh Red/White uses local stroke indexes 1–9 on each nine. The county card prints 4/5 on hole 17. We interpret that as 4 for Black and 5 for White, Gold and Red based on tee order and the lower par row. Use each tee's pars array for multi-tee scorecards. Hole par defaults to the longest tee unless ?tee= is supplied.
 Rockleigh strokeIndex is calculated using twice the printed nineStrokeIndex minus one on Red and twice the printed value on White. These are unofficial. The scorecard endpoint reports strokeIndexSource.

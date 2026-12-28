@@ -84,7 +84,7 @@ test('playable catalog includes complete scorecards and skips layouts without te
   const response = await app.request('/api/courses/catalog')
   assert.equal(response.status, 200)
   const rows = await response.json() as { id: string; name: string; tees: unknown[] }[]
-  assert.deepEqual(rows.map(row => row.id), ['overpeck', 'rockleigh-red-white'])
+  assert.deepEqual(rows.map(row => row.id), ['overpeck', 'rockleigh-red-white', 'valley-brook'])
   for (const row of rows) {
     const card = await app.request('/api/courses/' + row.id + '/scorecard')
     assert.deepEqual(row.tees, (await card.json() as { tees: unknown[] }).tees)
@@ -106,4 +106,17 @@ test('optional hole maps cover Overpeck and only the Red nine at Rockleigh', asy
     assert.deepEqual(map.outline.at(-1), map.outline[0])
   }
   assert.equal((await (await app.request('/api/courses/catalog')).json())[0].maps, undefined)
+})
+
+test('Valley Brook county card and all 18 map entries agree', async () => {
+  const rows = await (await app.request('/api/courses/catalog?maps=1')).json()
+  const course = rows.find((c: {id: string}) => c.id === 'valley-brook')
+  assert.deepEqual(course.tees.map((t: {total:number}) => t.total), [6211,5751,4790])
+  assert.equal(course.maps.length, 18)
+  for (const [index, m] of course.maps.entries()) {
+    assert.equal(m.number,index+1)
+    assert.deepEqual(Object.keys(m.tees).sort(), ['burgundy','gold','green'])
+    assert.deepEqual(m.path.at(-1),m.green)
+    assert.equal(m.tees.green.verified,false)
+  }
 })
