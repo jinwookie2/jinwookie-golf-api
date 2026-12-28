@@ -92,9 +92,11 @@ test('playable catalog includes complete scorecards and skips layouts without te
   }
 })
 
-test('optional hole maps cover Overpeck without changing other courses', async () => {
+test('optional hole maps cover Overpeck and only the Red nine at Rockleigh', async () => {
   const [course, other] = await (await app.request('/api/courses/catalog?maps=1')).json()
-  assert.equal(other.maps, undefined)
+  assert.equal(other.id, 'rockleigh-red-white')
+  assert.deepEqual(other.maps.map((m: {number: number}) => m.number), [1,2,3,4,5,6,7,8,9])
+  assert.ok(other.tees.every((t: {yards: number[]}) => t.yards.length === 18))
   assert.equal(course.maps.length, 18)
   for (const [index, map] of course.maps.entries()) {
     assert.equal(map.number, index + 1)

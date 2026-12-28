@@ -1,4 +1,4 @@
-import maps from './data/nj/bergen/overpeck-map.json' with { type: 'json' }
+import { courseMaps } from '../src/data/maps.js'
 import { PrismaClient } from '@prisma/client'
 import rockleigh from './data/nj/bergen/rockleigh-red-white.json' with { type: 'json' }
 import overpeck from './data/nj/bergen/overpeck.json' with { type: 'json' }
@@ -13,7 +13,7 @@ async function seed(course: typeof overpeck) {
       where: { courseId_number: { courseId: h.courseId, number: h.number } },
       create: h, update: h,
     })),
-    ...(course.id === 'overpeck' ? maps : []).map(({ number, ...geometry }) => {
+    ...(courseMaps.get(course.id) ?? []).map(({ number, ...geometry }) => {
       const key = { courseId: course.id, number }
       return db.holeMap.upsert({
         where: { courseId_number: key }, create: { ...key, geometry }, update: { geometry },
