@@ -1,3 +1,4 @@
+import overpeckMaps from '../../prisma/data/nj/bergen/overpeck-map.json' with { type: 'json' }
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { cards } from '../data/card.js'
 import { courses as samples, scope } from '../data/catalog.js'
@@ -34,12 +35,12 @@ export async function getCourse(db: Database, id: string) {
     : samples.find((course) => course.id === id)
 }
 
-export async function playableCourses(db: Database) {
+export async function playableCourses(db: Database, withMaps = false) {
   const rows = db
     ? await db.course.findMany({ where: scope, orderBy: { name: 'asc' }, include })
     : samples.map((course) => ({ ...course, ...cards.get(course.id) }))
 
-  return rows.flatMap(({ id, name, holes, layout, tees }) => {
+  const playable = rows.flatMap(({ id, name, holes, layout, tees }) => {
     if (
       !layout ||
       layout.length !== holes ||
@@ -56,6 +57,16 @@ export async function playableCourses(db: Database) {
     )
     if (!complete.length) return []
     return [{ id, name, tees: teeOptions({ layout, tees: complete }) }]
+  })
+  if (!withMaps) return playable
+  const maps = db ? await db.holeMap.findMany({
+    where: { courseId: { in: playable.map(course => course.id) } },
+    orderBy: { number: 'asc' },
+  }) : overpeckMaps.map(({number, ...geometry}) => ({ courseId: 'overpeck', number, geometry }))
+  return playable.map(course => {
+    const holes = maps.filter(row => row.courseId === course.id)
+      .map(({number, geometry}) => ({ ...geometry as object, number }))
+    return holes.length ? { ...course, maps: holes } : course
   })
 }
 

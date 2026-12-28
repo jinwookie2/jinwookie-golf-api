@@ -91,3 +91,17 @@ test('playable catalog includes complete scorecards and skips layouts without te
     assert.ok(row.name)
   }
 })
+
+test('optional hole maps cover Overpeck without changing other courses', async () => {
+  const [course, other] = await (await app.request('/api/courses/catalog?maps=1')).json()
+  assert.equal(other.maps, undefined)
+  assert.equal(course.maps.length, 18)
+  for (const [index, map] of course.maps.entries()) {
+    assert.equal(map.number, index + 1)
+    assert.deepEqual(Object.keys(map.tees).sort(), ['black','gold','red','white'])
+    assert.equal(map.tees.black.verified, false)
+    assert.deepEqual(map.path.at(-1), map.green)
+    assert.deepEqual(map.outline.at(-1), map.outline[0])
+  }
+  assert.equal((await (await app.request('/api/courses/catalog')).json())[0].maps, undefined)
+})
